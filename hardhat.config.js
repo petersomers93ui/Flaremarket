@@ -65,9 +65,11 @@ module.exports = {
       gasPrice: 'auto',
       explorer: 'https://mainnet.flarescan.com/',
     },
-    hardhat: process.env.COSTON2_FORK_URL ? {
-      forking: { url: process.env.COSTON2_FORK_URL },
-    } : {},
+    hardhat: {
+      forking: {
+        url: process.env.COSTON2_FORK_URL || 'https://coston2-api.flare.network/ext/C/rpc',
+      },
+    },
   },
   etherscan: {
     apiKey: {
