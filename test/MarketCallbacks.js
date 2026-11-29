@@ -1,0 +1,61 @@
+const { expect } = require("chai");
+const { ethers } = require("hardhat");
+describe("Market callback security", function () {
+  let lp, trader, treasury, oracle, market, token, receiver, ct;
+  const u = n => ethers.utils.parseEther(String(n));
+  beforeEach(async function () {
+    [lp,trader,treasury,oracle] = await ethers.getSigners();
+    const factory = await (await ethers.getContractFactory("FixedProductMarketMakerFactory")).deploy();
+    ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(factory.address);
+    token = await (await ethers.getContractFactory("CallbackCollateral")).deploy();
+    receiver = await (await ethers.getContractFactory("CallbackReceiver")).deploy();
+    await ct.setOracle(oracle.address,true);
+    const q = ethers.utils.id("callback test");
+    await ct.connect(oracle).prepareCondition(oracle.address,q,2);
+    const condition = ethers.utils.solidityKeccak256(["address","bytes32","uint256"],[oracle.address,q,2]);
+    const salt = ethers.utils.id("callback market");
+    const end = (await ethers.provider.getBlock("latest")).timestamp+86400;
+    const addr = await factory.predictFixedProductMarketMakerAddress(salt);
+    await factory.createFixedProductMarketMaker(ct.address,token.address,[condition],u("0.03"),100,treasury.address,u(100),end,10,salt);
+    market = await ethers.getContractAt("FixedProductMarketMaker",addr);
+    await market.finalizeSetup();
+    await token.mint(lp.address,u(1000));
+    await token.approve(addr,u(1000));
+    await market.addFunding(u(1000),[]);
+    await token.mint(trader.address,u(100));
+    await token.connect(trader).approve(addr,u(100));
+    await market.connect(trader).buy(u(50),0,0);
+  });
+  it("does not pay the same fee twice through collateral callback", async function () {
+    const pending = await market.feesWithdrawableBy(lp.address);
+    const before = await token.balanceOf(lp.address);
+    await token.arm(market.address,market.interface.encodeFunctionData("withdrawFees",[lp.address]));
+    await market.withdrawFees(lp.address);
+    expect(await token.attempted()).to.equal(true);
+    expect((await token.balanceOf(lp.address)).sub(before)).to.equal(pending);
+    expect(await market.feesWithdrawableBy(lp.address)).to.equal(0);
+  });
+  it("blocks nested buy during ERC1155 receiver callback", async function () {
+    await token.mint(receiver.address,u(20));
+    await receiver.execute(token.address,token.interface.encodeFunctionData("approve",[market.address,u(20)]));
+    const buy = market.interface.encodeFunctionData("buy",[u(5),0,0]);
+    await receiver.arm(market.address,buy);
+    const before = await market.currentLiquidity();
+    await receiver.execute(market.address,buy);
+    expect(await receiver.attempted()).to.equal(true);
+    expect(await receiver.succeeded()).to.equal(false);
+    expect((await market.currentLiquidity()).sub(before)).to.equal(u("4.85"));
+  });
+  it("preserves fee accounting during share transfer with callback", async function () {
+    const pending = await market.feesWithdrawableBy(lp.address);
+    const before = await token.balanceOf(lp.address);
+    await token.arm(market.address,market.interface.encodeFunctionData("withdrawFees",[lp.address]));
+    await market.transfer(trader.address,u(100));
+    expect(await token.attempted()).to.equal(true);
+    expect((await token.balanceOf(lp.address)).sub(before)).to.equal(pending);
+    expect(await market.balanceOf(trader.address)).to.equal(u(100));
+    expect(await market.totalSupply()).to.equal(u(1000));
+    expect(await market.feesWithdrawableBy(lp.address)).to.equal(0);
+    expect(await market.feesWithdrawableBy(trader.address)).to.equal(0);
+  });
+});
