@@ -1,0 +1,2 @@
+# Approved research baseline
+55% maximum directional share for vault participation; $100 initial shared reserve; $10 maximum exposure per market; community first; 2% fee; retain all fees until profitable; unmatched funds returned. Track requested, community matched, vault matched, cancelled, expired and recycled liquidity separately. 21 cities, 110 initial markets, game-day specials based on home fixtures; no team names or logos publicly; Flare symbol on hold. Research only: zero loss years is a target, not guarantee. Production changes require separate approval and tests.
