@@ -16,7 +16,16 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: npm ci
+      - name: Install dependencies
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only
+          fi
+          npm ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-lock-${{ github.job }}
+          path: package-lock.json
       - run: npm run build
       - run: npm test
   slither:
@@ -30,7 +39,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: npm ci
+      - name: Install dependencies
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only
+          fi
+          npm ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-lock-${{ github.job }}
+          path: package-lock.json
       - run: pip install slither-analyzer
       - run: slither . --json slither-report.json
       - uses: actions/upload-artifact@v4
