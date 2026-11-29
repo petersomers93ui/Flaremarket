@@ -14,4 +14,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test free-mode/scoring.test.mjs
+      - run: node --test free-mode/scoring.test.mjs free-mode/shadow-replay.test.mjs
