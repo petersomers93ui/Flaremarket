@@ -1,0 +1,26 @@
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import pg from 'pg';
+import {fileURLToPath} from 'node:url';
+import {mountAuth} from './auth-routes.mjs';
+import {currentUser} from './session-store.mjs';
+import {recordPrediction,leaderboard} from './store.mjs';
+const {DATABASE_URL,APP_ORIGIN}=process.env;
+if(!DATABASE_URL||!APP_ORIGIN)throw new Error('Configure database and HTTPS origin');
+const origin=new URL(APP_ORIGIN);
+if(origin.protocol!=='https:'||origin.origin!==APP_ORIGIN)throw new Error('HTTPS origin required');
+const pool=new pg.Pool({connectionString:DATABASE_URL});
+const app=express();
+app.disable('x-powered-by');
+app.use(express.json({limit:'8kb'}),cookieParser());
+app.use('/api',rateLimit({windowMs:60000,limit:120}));
+app.use('/api/auth',rateLimit({windowMs:60000,limit:20}));
+mountAuth(app,pool,{origin:origin.origin,domain:origin.host,chainId:114});
+app.get('/api/markets',async(req,res)=>{try{const {rows}=await pool.query("SELECT id,city,question,closes_at FROM markets WHERE status='OPEN' AND closes_at>now() ORDER BY closes_at,id");res.json(rows);}catch{res.sendStatus(503);}});
+app.get('/api/leaderboard',async(req,res)=>{try{res.json(await leaderboard(pool));}catch{res.sendStatus(503);}});
+app.post('/api/predictions',async(req,res)=>{try{if(req.get('origin')!==origin.origin)return res.sendStatus(403);const user=await currentUser(pool,req.cookies.fw_session);if(!user)return res.sendStatus(401);const {marketId,choice}=req.body??{};if(typeof marketId!=='string'||!['YES','NO'].includes(choice))return res.sendStatus(400);res.json(await recordPrediction(pool,user.id,marketId,choice));}catch{res.sendStatus(409);}});
+app.get('/',(req,res)=>res.sendFile(fileURLToPath(new URL('./index.html',import.meta.url))));
+app.get('/wallet-client.mjs',(req,res)=>res.sendFile(fileURLToPath(new URL('./wallet-client.mjs',import.meta.url))));
+app.listen(Number(process.env.PORT||3000));
+// Coston2 chain ID 114 for development only. Requires migrations, dependencies, HTTPS and integration testing.
