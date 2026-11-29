@@ -20,7 +20,7 @@ module.exports = {
       {
         version: '0.8.26',
         settings: {
-          evmVersion: `cancun`,
+          evmVersion: `london`,
           optimizer: {
             enabled: true,
             runs: 200,

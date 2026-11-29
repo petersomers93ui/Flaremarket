@@ -3,5 +3,5 @@ testLimit: 100000
 seqLen: 100
 stopOnFail: true
 format: text
-solcArgs: "--optimize --via-ir --evm-version cancun"
+solcArgs: "--optimize --via-ir --evm-version london"
 cryticArgs: ["--compile-force-framework", "solc", "--solc-remaps", "@openzeppelin/=node_modules/@openzeppelin/"]

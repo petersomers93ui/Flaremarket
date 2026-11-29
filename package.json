@@ -27,8 +27,8 @@
   },
   "dependencies": {
     "@flarenetwork/flare-periphery-contracts": "^0.1.38",
-    "@openzeppelin/contracts": "^5.0.1",
-    "@openzeppelin/contracts-upgradeable": "^5.0.1"
+    "@openzeppelin/contracts": "5.4.0",
+    "@openzeppelin/contracts-upgradeable": "5.4.0"
   },
   "engines": {
     "node": "22.x"
