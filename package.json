@@ -4,10 +4,12 @@
   "description": "Smart contracts for Ignite Market.",
   "main": "index.js",
   "scripts": {
-    "test": "npx hardhat test",
+    "test": "npm run test:unit",
     "build": "npx hardhat compile",
     "flatten": "npx hardhat flatten",
-    "coverage": "npx hardhat coverage"
+    "coverage": "npx hardhat coverage",
+    "test:unit": "hardhat test test/ConditionalTokens.js test/FPMM-amounts.js test/FPMM-full-lifecycle-values.js test/FPMM-full-lifecycle.js test/FPMM-ordering.js test/FPMM-scenarios.js test/FPMM.js test/IgniteOracle.js",
+    "test:integration": "HARDHAT_FORK=1 hardhat test test/FlareContracts.js"
   },
   "author": "Mitja Kjuder",
   "license": "LGPL-3.0",
