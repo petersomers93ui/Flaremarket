@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {acceptPrediction,settlePrediction} from './predictions.mjs';
+import {referralRewards} from './referrals.mjs';
+const market={id:'m1',status:'OPEN',closesAt:100};
+const args={userId:'u1',market,choice:'YES',now:99,existing:false};
+test('participation earns 25 XP',()=>assert.equal(acceptPrediction(args).reward.xp,25));
+test('duplicate and late predictions rejected',()=>{assert.throws(()=>acceptPrediction({...args,existing:true}));assert.throws(()=>acceptPrediction({...args,now:100}));});
+test('verified win earns 50 XP; loss or unverified earns nothing',()=>{const {prediction}=acceptPrediction(args);const settled={...market,status:'SETTLED',verified:true,outcome:'YES'};assert.equal(settlePrediction({prediction,market:settled}).xp,50);assert.equal(settlePrediction({prediction,market:{...settled,outcome:'NO'}}),null);assert.equal(settlePrediction({prediction,market:{...settled,verified:false}}),null);});
+const referral={referrerId:'u1',referredId:'u2',eligible:true,validPredictionCount:10};
+test('referral milestones and replay protection',()=>{const rewards=referralRewards(referral);assert.equal(rewards.reduce((s,r)=>s+r.xp,0),500);assert.deepEqual(referralRewards({...referral,awardedKeys:rewards.map(r=>r.key)}),[]);assert.deepEqual(referralRewards({...referral,referredId:'u1'}),[]);});
