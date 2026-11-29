@@ -1,0 +1,45 @@
+name: Dependency repair validation
+on:
+  push:
+    branches: ['security/dependency-repair']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install locked baseline
+        run: npm ci --ignore-scripts
+      - name: Apply compatible non-forced security updates
+        run: npm audit fix --ignore-scripts
+        continue-on-error: true
+      - name: Save candidate dependency lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-dependency-lock
+          path: |
+            package.json
+            package-lock.json
+      - name: Install candidate
+        run: npm ci
+      - name: Compile
+        run: npm run build
+      - name: Test
+        run: npm test
+      - name: Full dependency audit
+        if: always()
+        run: npm audit --json > audit-all.json
+      - name: Production dependency audit
+        if: always()
+        run: npm audit --omit=dev --json > audit-production.json
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-audit-reports
+          path: audit-*.json
