@@ -1,0 +1,60 @@
+name: Contract security tests
+on:
+  push:
+    branches: [flareweather-free]
+  pull_request:
+    branches: [flareweather-free]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hardhat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+  slither:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: pip install slither-analyzer
+      - run: slither . --json slither-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slither-report
+          path: slither-report.json
+  foundry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require Foundry configuration
+        run: test -f foundry.toml || { echo "::error::Foundry configuration missing"; exit 1; }
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test --fuzz-runs 10000 -vv
+  echidna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require Echidna configuration and harness
+        run: |
+          test -f echidna.yaml || { echo "::error::Echidna configuration missing"; exit 1; }
+          test -f test/echidna/EchidnaHarness.sol || { echo "::error::Echidna harness missing"; exit 1; }
+      - name: Run Echidna
+        run: docker run --rm -v "$PWD:/src" -w /src ghcr.io/crytic/echidna/echidna:latest echidna test/echidna/EchidnaHarness.sol --config echidna.yaml --test-limit 100000
