@@ -22,7 +22,7 @@ jobs:
             npm install --package-lock-only
           fi
           npm ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dependency-lock-${{ github.job }}
           path: package-lock.json
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Install dependencies
@@ -45,13 +45,14 @@ jobs:
             npm install --package-lock-only
           fi
           npm ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dependency-lock-${{ github.job }}
           path: package-lock.json
+      - run: npm run build
       - run: pip install slither-analyzer
       - run: slither . --json slither-report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: slither-report
@@ -63,6 +64,10 @@ jobs:
       - uses: actions/checkout@v5
       - name: Require Foundry configuration
         run: test -f foundry.toml || { echo "::error::Foundry configuration missing"; exit 1; }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge test --fuzz-runs 10000 -vv
   echidna:
@@ -74,5 +79,9 @@ jobs:
         run: |
           test -f echidna.yaml || { echo "::error::Echidna configuration missing"; exit 1; }
           test -f test/echidna/EchidnaHarness.sol || { echo "::error::Echidna harness missing"; exit 1; }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install
       - name: Run Echidna
-        run: docker run --rm -v "$PWD:/src" -w /src ghcr.io/crytic/echidna/echidna:latest echidna test/echidna/EchidnaHarness.sol --config echidna.yaml --test-limit 100000
+        run: docker run --rm -v "$PWD:/src" -w /src ghcr.io/crytic/echidna/echidna:latest bash -c 'solc-select install 0.8.26 && solc-select use 0.8.26 && echidna test/echidna/EchidnaHarness.sol --contract EchidnaHarness --config echidna.yaml --test-limit 100000'
