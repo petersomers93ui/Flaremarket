@@ -1,0 +1,4 @@
+testMode: property
+testLimit: 100000
+seqLen: 100
+stopOnFail: true
