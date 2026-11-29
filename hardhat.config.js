@@ -4,12 +4,12 @@ require('solidity-coverage');
 require('@nomiclabs/hardhat-waffle');
 require('@nomiclabs/hardhat-etherscan');
 
-const {
-  privateKeyTestnet,
-  privateKeyMainnet,
-  coston2RpcApi,
-  baseSepoliaApiKey,
-} = require('./secrets.json');
+const fs = require('fs');
+const secrets = fs.existsSync(__dirname + '/secrets.json') ? require('./secrets.json') : {};
+const privateKeyTestnet = process.env.PRIVATE_KEY_TESTNET || secrets.privateKeyTestnet;
+const privateKeyMainnet = process.env.PRIVATE_KEY_MAINNET || secrets.privateKeyMainnet;
+const coston2RpcApi = process.env.COSTON2_RPC_API || secrets.coston2RpcApi || '';
+const baseSepoliaApiKey = process.env.BASE_SEPOLIA_API_KEY || secrets.baseSepoliaApiKey || '';
 
 /**
  * @type import('hardhat/config').HardhatUserConfig
@@ -35,23 +35,23 @@ module.exports = {
   // },
   networks: {
     baseSepolia: {
-      url: 'https://base-sepolia.g.alchemy.com/v2/rGCTaF-9bBmbfeSTu8XivBMqMaqlUgsB',
+      url: process.env.BASE_SEPOLIA_RPC_URL || 'https://sepolia.base.org',
       chainId: 84532,
-      accounts: [privateKeyTestnet],
+      accounts: privateKeyTestnet ? [privateKeyTestnet] : [],
       gasPrice: 'auto',
       explorer: 'https://sepolia.basescan.org/',
     },
     coston2: {
       url: `https://coston2-api.flare.network/ext/C/rpc?x-apikey=${coston2RpcApi}`,
       chainId: 114,
-      accounts: [privateKeyTestnet],
+      accounts: privateKeyTestnet ? [privateKeyTestnet] : [],
       gasPrice: 'auto',
       explorer: 'https://coston2.testnet.flarescan.com/',
     },
     celestiaTestnet: {
       url: `https://rpc.opcelestia-raspberry.gelato.digital`,
       chainId: 123420111,
-      accounts: [privateKeyTestnet],
+      accounts: privateKeyTestnet ? [privateKeyTestnet] : [],
       gasPrice: 'auto',
       explorer: 'https://opcelestia-raspberry.gelatoscout.com/',
     },
@@ -61,16 +61,13 @@ module.exports = {
     flare: {
       url: `https://flare-api.flare.network/ext/C/rpc?x-apikey=${coston2RpcApi}`,
       chainId: 14,
-      accounts: [privateKeyMainnet],
+      accounts: privateKeyMainnet ? [privateKeyMainnet] : [],
       gasPrice: 'auto',
       explorer: 'https://mainnet.flarescan.com/',
     },
-    hardhat: {
-      forking: {
-        url: `https://coston2-api.flare.network/ext/C/rpc?x-apikey=${coston2RpcApi}`,
-        jsonRpcUrl: `https://coston2-api.flare.network/ext/C/rpc?x-apikey=${coston2RpcApi}`,
-      },
-    },
+    hardhat: process.env.COSTON2_FORK_URL ? {
+      forking: { url: process.env.COSTON2_FORK_URL },
+    } : {},
   },
   etherscan: {
     apiKey: {
