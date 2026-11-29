@@ -1,0 +1,38 @@
+name: Dependency vulnerability audit
+on:
+  push:
+    branches: [flareweather-free]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Resolve dependency lock
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Capture full and production dependency audits
+        run: |
+          set +e
+          npm audit --json > audit-all.json
+          all_status=$?
+          npm audit --omit=dev --json > audit-production.json
+          prod_status=$?
+          set -e
+          node -e 'for (const p of ["audit-all.json","audit-production.json"]) { const a=require("./"+p); if(a.error || !a.metadata) throw Error("Audit unavailable: "+p); console.log(p, JSON.stringify(a.metadata.vulnerabilities)); for(const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,via:v.via,fixAvailable:v.fixAvailable,nodes:v.nodes})); }'
+          echo "Audit exit codes: all=$all_status production=$prod_status"
+          if [ "$all_status" -ne 0 ] || [ "$prod_status" -ne 0 ]; then exit 1; fi
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: dependency-audit-reports
+          path: |
+            audit-all.json
+            audit-production.json
+            package-lock.json
+          if-no-files-found: error
