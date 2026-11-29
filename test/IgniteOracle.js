@@ -21,7 +21,7 @@ describe("IgniteOracle", function () {
     }
 
     before(async () => {
-        await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: hre.config.networks.hardhat.forking.url } }]);
+        await hre.network.provider.send("hardhat_reset", hre.config.networks.hardhat.forking ? [{ forking: { jsonRpcUrl: hre.config.networks.hardhat.forking.url } }] : []);
     });
 
     beforeEach(async () => {
