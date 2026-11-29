@@ -66,9 +66,9 @@ module.exports = {
       explorer: 'https://mainnet.flarescan.com/',
     },
     hardhat: {
-      forking: {
+      ...(process.env.HARDHAT_FORK === '1' ? { forking: {
         url: process.env.COSTON2_FORK_URL || 'https://coston2-api.flare.network/ext/C/rpc',
-      },
+      } } : {}),
     },
   },
   etherscan: {
