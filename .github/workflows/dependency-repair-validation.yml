@@ -13,6 +13,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - name: Generate missing baseline lockfile
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
       - name: Install locked baseline
         run: npm ci --ignore-scripts
       - name: Apply compatible non-forced security updates
@@ -32,10 +37,10 @@ jobs:
       - name: Test
         run: npm test
       - name: Full dependency audit
-        if: always()
+        if: ${{ !cancelled() && hashFiles('package-lock.json') != '' }}
         run: npm audit --json > audit-all.json
       - name: Production dependency audit
-        if: always()
+        if: ${{ !cancelled() && hashFiles('package-lock.json') != '' }}
         run: npm audit --omit=dev --json > audit-production.json
       - name: Upload audit evidence
         if: always()
