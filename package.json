@@ -8,7 +8,7 @@
     "build": "npx hardhat compile",
     "flatten": "npx hardhat flatten",
     "coverage": "npx hardhat coverage",
-    "test:unit": "hardhat test test/ConditionalTokens.js test/FPMM-amounts.js test/FPMM-full-lifecycle-values.js test/FPMM-full-lifecycle.js test/FPMM-ordering.js test/FPMM-scenarios.js test/FPMM.js test/IgniteOracle.js",
+    "test:unit": "hardhat test test/ConditionalTokens.js test/FPMM-amounts.js test/FPMM-full-lifecycle-values.js test/FPMM-full-lifecycle.js test/FPMM-ordering.js test/FPMM-scenarios.js test/FPMM.js test/IgniteOracle.js test/MarketCallbacks.js",
     "test:integration": "HARDHAT_FORK=1 hardhat test test/FlareContracts.js"
   },
   "author": "Mitja Kjuder",
