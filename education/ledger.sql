@@ -7,17 +7,36 @@ CREATE TABLE education.accounts (
  id uuid PRIMARY KEY, enabled boolean NOT NULL DEFAULT false,
  xp bigint NOT NULL DEFAULT 0 CHECK (xp >= 0)
 );
+CREATE TABLE education.guardian_verifications (
+ id uuid PRIMARY KEY,
+ guardian_ref uuid NOT NULL,
+ child_id uuid NOT NULL REFERENCES education.accounts,
+ provider text NOT NULL CHECK (length(provider)>0),
+ provider_event_ref text NOT NULL CHECK (length(provider_event_ref)>0),
+ identity_verified boolean NOT NULL CHECK (identity_verified),
+ adult_verified boolean NOT NULL CHECK (adult_verified),
+ authority_verified boolean NOT NULL CHECK (authority_verified),
+ verified_at timestamptz NOT NULL,
+ expires_at timestamptz NOT NULL CHECK (expires_at>verified_at),
+ revoked_at timestamptz,
+ UNIQUE(provider,provider_event_ref),
+ UNIQUE(id,child_id)
+);
 CREATE TABLE education.consent (
  account_id uuid PRIMARY KEY REFERENCES education.accounts,
  verified_at timestamptz NOT NULL,
  expires_at timestamptz NOT NULL CHECK (expires_at > verified_at),
  revoked_at timestamptz,
- evidence_ref uuid NOT NULL UNIQUE
+ evidence_ref uuid NOT NULL UNIQUE,
+ FOREIGN KEY (evidence_ref,account_id) REFERENCES education.guardian_verifications(id,child_id)
 );
 CREATE FUNCTION education.has_consent(p_account uuid)
 RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $
- SELECT EXISTS (SELECT 1 FROM education.consent WHERE account_id=p_account
- AND verified_at<=clock_timestamp() AND expires_at>clock_timestamp() AND revoked_at IS NULL)
+ SELECT EXISTS (SELECT 1 FROM education.consent c JOIN education.guardian_verifications g
+ ON g.id=c.evidence_ref AND g.child_id=c.account_id WHERE c.account_id=p_account
+ AND c.verified_at>=g.verified_at AND c.verified_at<=clock_timestamp()
+ AND c.expires_at>clock_timestamp() AND c.revoked_at IS NULL
+ AND g.verified_at<=clock_timestamp() AND g.expires_at>clock_timestamp() AND g.revoked_at IS NULL)
 $;
 CREATE TABLE education.collectibles (
  id uuid PRIMARY KEY, owner_id uuid NOT NULL REFERENCES education.accounts,
@@ -48,6 +67,7 @@ BEGIN
  IF p_amount IS NULL OR p_amount <= 0 THEN RAISE EXCEPTION 'invalid award'; END IF;
  PERFORM id FROM education.accounts WHERE id=p_account FOR UPDATE;
  PERFORM account_id FROM education.consent WHERE account_id=p_account FOR UPDATE;
+ PERFORM id FROM education.guardian_verifications WHERE child_id=p_account ORDER BY id FOR UPDATE;
  IF NOT education.has_consent(p_account) THEN RAISE EXCEPTION 'consent required'; END IF;
  INSERT INTO education.awards(evidence_id,account_id,amount) VALUES(p_evidence,p_account,p_amount);
  UPDATE education.accounts SET xp=xp+p_amount WHERE id=p_account AND enabled;
@@ -75,6 +95,7 @@ BEGIN
  -- Deterministic account lock ordering prevents opposing purchases deadlocking.
  PERFORM id FROM education.accounts WHERE id IN (p_buyer,l.seller_id) ORDER BY id FOR UPDATE;
  PERFORM account_id FROM education.consent WHERE account_id IN (p_buyer,l.seller_id) ORDER BY account_id FOR UPDATE;
+ PERFORM id FROM education.guardian_verifications WHERE child_id IN (p_buyer,l.seller_id) ORDER BY id FOR UPDATE;
  IF NOT education.has_consent(p_buyer) OR NOT education.has_consent(l.seller_id) THEN RAISE EXCEPTION 'consent required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM education.accounts WHERE id=l.seller_id AND enabled) THEN RAISE EXCEPTION 'seller unavailable'; END IF;
  UPDATE education.accounts SET xp=xp-l.price WHERE id=p_buyer AND enabled AND xp>=l.price;
