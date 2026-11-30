@@ -22,7 +22,7 @@ jobs:
             npm install --package-lock-only
           fi
           npm ci
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dependency-lock-${{ github.job }}
           path: package-lock.json
@@ -45,14 +45,14 @@ jobs:
             npm install --package-lock-only
           fi
           npm ci
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dependency-lock-${{ github.job }}
           path: package-lock.json
       - run: npm run build
-      - run: pip install slither-analyzer
-      - run: slither . --json slither-report.json
-      - uses: actions/upload-artifact@v5
+      - run: pip install slither-analyzer==0.11.6
+      - run: slither . --compile-force-framework hardhat --json slither-report.json
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: slither-report
