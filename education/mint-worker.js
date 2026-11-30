@@ -10,7 +10,7 @@ async function mintNext({store, signer, contract, provider, chainId, ethers}) {
  if (!await contract.hasRole(await contract.MINTER_ROLE(),address)) throw Error("Missing mint role");
  if (await contract.paused()) throw Error("Contract paused");
  // A single durable signer lease must serialize nonce allocation across workers.
- return store.withSignerLease(chainId,address,async()=>{
+ return store.withSignerLease(chainId,address,async(store)=>{
   const job=await store.claimAuthorizedReservation(chainId,await contract.getAddress());
   if (!job) return null;
   if (job.chainId!==chainId || ![1,2,3].includes(job.tier) ||
