@@ -18,6 +18,15 @@ async function mintNext({store, signer, contract, provider, chainId, ethers}) {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(job.operationId))
     throw Error("Invalid mint job");
   const operation=ethers.zeroPadValue("0x"+job.operationId.replace(/-/g,""),32);
+  if (job.signedTransaction) {
+    const hash=ethers.keccak256(job.signedTransaction);
+    const receipt=await provider.getTransactionReceipt(hash);
+    if(receipt){
+      // Submission acknowledgement only; independent verifier must settle.
+      await store.markSubmitted(job.operationId,hash);
+      return hash;
+    }
+  }
   if (await contract.usedOperation(operation)) {
     await store.flagReview(job.operationId,"Operation already used");
     return null;
