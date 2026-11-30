@@ -43,9 +43,20 @@ CREATE TABLE education.collectibles (
  tier text NOT NULL CHECK (tier IN ('education-1','education-2','education-3')),
  version bigint NOT NULL DEFAULT 0 CHECK (version >= 0)
 );
+-- Only a separately authorized evidence verifier may register approved events.
+CREATE TABLE education.verified_award_evidence (
+ id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES education.accounts,
+ amount bigint NOT NULL CHECK (amount > 0),
+ provider text NOT NULL CHECK (length(provider)>0),
+ event_ref text NOT NULL CHECK (length(event_ref)>0),
+ verified_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ revoked_at timestamptz,
+ UNIQUE(provider,event_ref), UNIQUE(id,account_id,amount)
+);
 CREATE TABLE education.awards (
  evidence_id uuid PRIMARY KEY, account_id uuid NOT NULL REFERENCES education.accounts,
- amount bigint NOT NULL CHECK (amount > 0), created_at timestamptz NOT NULL DEFAULT now()
+ amount bigint NOT NULL CHECK (amount > 0), created_at timestamptz NOT NULL DEFAULT now(),
+ FOREIGN KEY (evidence_id,account_id,amount) REFERENCES education.verified_award_evidence(id,account_id,amount)
 );
 CREATE TABLE education.listings (
  id uuid PRIMARY KEY, item_id uuid NOT NULL REFERENCES education.collectibles,
@@ -69,6 +80,11 @@ BEGIN
  PERFORM account_id FROM education.consent WHERE account_id=p_account FOR UPDATE;
  PERFORM id FROM education.guardian_verifications WHERE child_id=p_account ORDER BY id FOR UPDATE;
  IF NOT education.has_consent(p_account) THEN RAISE EXCEPTION 'consent required'; END IF;
+ IF EXISTS (SELECT 1 FROM education.awards WHERE evidence_id=p_evidence) THEN RAISE EXCEPTION 'duplicate key: evidence already used'; END IF;
+ PERFORM id FROM education.verified_award_evidence
+ WHERE id=p_evidence AND account_id=p_account AND amount=p_amount
+ AND verified_at<=clock_timestamp() AND revoked_at IS NULL FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'unverified evidence'; END IF;
  INSERT INTO education.awards(evidence_id,account_id,amount) VALUES(p_evidence,p_account,p_amount);
  UPDATE education.accounts SET xp=xp+p_amount WHERE id=p_account AND enabled;
  IF NOT FOUND THEN RAISE EXCEPTION 'account unavailable'; END IF;

@@ -63,6 +63,7 @@ jobs:
           ok("GRANT USAGE ON SCHEMA education TO education_client")
           for q in [award,purchase,"SELECT * FROM education.accounts","SELECT * FROM education.consent","UPDATE education.accounts SET xp=999999","UPDATE education.consent SET revoked_at=NULL","DELETE FROM education.awards","UPDATE education.collectibles SET owner_id='%s'"%u(1),"UPDATE education.listings SET price=0","SELECT * FROM education.sales"]:
               reject("SET ROLE education_client; "+q,'permission denied')
+          ok("INSERT INTO education.verified_award_evidence(id,account_id,amount,provider,event_ref) VALUES ('%s','%s',10,'test','consent-test')"%(u(5),u(1)))
           ok(award)
           ok(purchase)
           assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(1))=='30'

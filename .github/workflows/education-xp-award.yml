@@ -47,6 +47,10 @@ jobs:
           ok("INSERT INTO education.accounts VALUES ('%s',true,0),('%s',false,0),('%s',true,0)"%(u(1),u(2),u(3)))
           ok("INSERT INTO education.guardian_verifications SELECT id,id,id,'test',id::text,true,true,true,now()-interval '3 days',now()+interval '2 days',NULL FROM education.accounts")
           ok("INSERT INTO education.consent (account_id,verified_at,expires_at,evidence_ref) SELECT id,now()-interval '1 day',now()+interval '1 day',id FROM education.accounts")
+          def seed(e,account,amount):
+              ok("INSERT INTO education.verified_award_evidence(id,account_id,amount,provider,event_ref) VALUES ('%s','%s',%s,'test','%s')"%(u(e),u(account),amount,u(e)))
+          for e,account,amount in [(10,1,100),(12,2,100),(13,1,9223372036854775807),(15,1,50),(16,1,25),(17,1,25)]:
+              seed(e,account,amount)
           ok(award(10,1,100))
           reject('negative award',award(11,1,-1),'invalid award')
           reject('zero award',award(11,1,0),'invalid award')
@@ -70,8 +74,13 @@ jobs:
           assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(1))=='150'
           assert ok('SELECT count(*) FROM education.awards')=='2'
           print('concurrent duplicate award: PASS')
-          # Deliberate security gate: a fresh fabricated evidence ID must not mint XP.
-          # Current reference ledger trusts its caller, so this gate is expected to fail
-          # until verified evidence and server-side award authorization are implemented.
           reject('fabricated evidence',award(999,1,1000000),'unverified evidence')
+          reject('wrong recipient',award(16,3,25),'unverified evidence')
+          reject('inflated amount',award(16,1,26),'unverified evidence')
+          ok("UPDATE education.verified_award_evidence SET revoked_at=now() WHERE id='%s'"%u(17))
+          reject('revoked evidence',award(17,1,25),'unverified evidence')
+          ok('GRANT USAGE ON SCHEMA education TO education_untrusted')
+          reject('untrusted evidence creation',"SET ROLE education_untrusted; INSERT INTO education.verified_award_evidence(id,account_id,amount,provider,event_ref) VALUES ('%s','%s',25,'fake','fake')"%(u(99),u(1)),'permission denied')
+          ok(award(16,1,25))
+          reject('reused verified evidence',award(16,1,25),'duplicate key')
           PY
