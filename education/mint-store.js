@@ -16,7 +16,7 @@ function createMintStore(pool) {
       JOIN education.mint_authorizations a USING(operation_id)
       JOIN education.accounts u ON u.id=r.account_id
       JOIN education.collectibles c ON c.id=o.collectible_id
-      WHERE o.chain_id=$1 AND o.state='pending' AND r.state='reserved' AND u.enabled
+      WHERE o.chain_id=$1 AND o.state='pending' AND NOT o.signing_frozen AND r.state='reserved' AND u.enabled
       AND c.owner_id=r.account_id AND c.tier='education-'||o.tier::text
       AND a.recipient=o.recipient AND a.contract_address=$2 AND o.contract_address=$2
       AND a.revoked_at IS NULL AND a.expires_at>clock_timestamp() AND education.has_consent(r.account_id)
@@ -24,11 +24,11 @@ function createMintStore(pool) {
      return rows[0]||null;
     },
     async persistSignedTransaction(id,raw,hash) {
-     const r=await client.query("UPDATE education.nft_mint_outbox SET signed_transaction=$2,tx_hash=$3 WHERE operation_id=$1 AND chain_id=$4 AND state='pending' AND signed_transaction IS NULL",[id,raw,hash,chain]);
+     const r=await client.query("UPDATE education.nft_mint_outbox SET signed_transaction=$2,tx_hash=$3 WHERE operation_id=$1 AND chain_id=$4 AND state='pending' AND NOT signing_frozen AND signed_transaction IS NULL",[id,raw,hash,chain]);
      if(r.rowCount!==1)throw Error("Signed transaction persistence failed");
     },
     async markSubmitted(id,hash) {
-     const r=await client.query("UPDATE education.nft_mint_outbox SET state='submitted' WHERE operation_id=$1 AND chain_id=$3 AND state='pending' AND tx_hash=$2 AND signed_transaction IS NOT NULL",[id,hash,chain]);
+     const r=await client.query("UPDATE education.nft_mint_outbox SET state='submitted' WHERE operation_id=$1 AND chain_id=$3 AND state='pending' AND NOT signing_frozen AND tx_hash=$2 AND signed_transaction IS NOT NULL",[id,hash,chain]);
      if(r.rowCount!==1)throw Error("Submission state mismatch");
     },
     async flagReview(id,reason) {
