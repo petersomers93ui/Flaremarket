@@ -22,7 +22,7 @@ jobs:
       PGPASSWORD: test-only
       PGDATABASE: postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run concurrent SQL tests
         shell: bash
         run: |
