@@ -23,6 +23,8 @@ jobs:
       PGDATABASE: postgres
     steps:
       - uses: actions/checkout@v5
+      - name: Educational collectible policy regression
+        run: node education/collectible-policy.test.js
       - name: Run concurrent SQL tests
         shell: bash
         run: |
