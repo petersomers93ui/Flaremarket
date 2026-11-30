@@ -8,6 +8,18 @@ permissions:
 jobs:
   nft:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: postgres
     steps:
       - uses: actions/checkout@v5
       - name: Isolated compile and security tests
@@ -17,12 +29,15 @@ jobs:
           d=$(mktemp -d)
           trap 'rm -rf "$d"' EXIT
           mkdir -p "$d/contracts" "$d/test"
+          psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/mint-settlement.sql -f education/mint-recovery.sql -f education/mint-durable.sql -f education/settlement-roles.sql -f education/mint-freeze.sql
+          cp education/mint-store.js education/mint-worker.js "$d/"
+          cp education/lifecycle.test.js "$d/test/"
           cp contracts/Education/EducationalCollectible.sol "$d/contracts/"
           cp education/nft-security.test.js education/broadcast-recovery.test.js "$d/test/"
           cp education/receipt-verifier.js education/failure-verifier.js education/failure-verifier.test.js "$d/"
           cd "$d"
           npm init -y
-          npm install --save-exact hardhat@2.26.3 @nomicfoundation/hardhat-ethers@3.0.8 @nomicfoundation/hardhat-chai-matchers@2.0.8 ethers@6.13.5 chai@4.5.0 @openzeppelin/contracts@5.0.2
+          npm install --save-exact hardhat@2.26.3 @nomicfoundation/hardhat-ethers@3.0.8 @nomicfoundation/hardhat-chai-matchers@2.0.8 ethers@6.13.5 chai@4.5.0 pg@8.13.3 @openzeppelin/contracts@5.0.2
           cat > hardhat.config.js <<'JS'
           require("@nomicfoundation/hardhat-ethers");
           require("@nomicfoundation/hardhat-chai-matchers");
