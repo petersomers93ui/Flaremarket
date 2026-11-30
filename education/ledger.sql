@@ -31,13 +31,13 @@ CREATE TABLE education.consent (
  FOREIGN KEY (evidence_ref,account_id) REFERENCES education.guardian_verifications(id,child_id)
 );
 CREATE FUNCTION education.has_consent(p_account uuid)
-RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $$
  SELECT EXISTS (SELECT 1 FROM education.consent c JOIN education.guardian_verifications g
  ON g.id=c.evidence_ref AND g.child_id=c.account_id WHERE c.account_id=p_account
  AND c.verified_at>=g.verified_at AND c.verified_at<=clock_timestamp()
  AND c.expires_at>clock_timestamp() AND c.revoked_at IS NULL
  AND g.verified_at<=clock_timestamp() AND g.expires_at>clock_timestamp() AND g.revoked_at IS NULL)
-$;
+$$;
 CREATE TABLE education.collectibles (
  id uuid PRIMARY KEY, owner_id uuid NOT NULL REFERENCES education.accounts,
  tier text NOT NULL CHECK (tier IN ('education-1','education-2','education-3')),
