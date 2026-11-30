@@ -1,0 +1,77 @@
+name: Education XP race tests
+on:
+  push:
+    branches: [feature/educational-nft-marketplace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  race:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run concurrent SQL tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f education/ledger.sql
+          python3 - <<'PY'
+          import subprocess, concurrent.futures, threading
+          def sql(q):
+              return subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-At','-c',q],capture_output=True,text=True)
+          def ok(q):
+              r=sql(q)
+              assert r.returncode==0,r.stderr
+              return r.stdout.strip()
+          def u(n): return '00000000-0000-0000-0000-%012d'%n
+          def reset():
+              ok('TRUNCATE education.sales,education.listings,education.collectibles,education.awards,education.accounts')
+              ok("INSERT INTO education.accounts VALUES "+','.join("('%s',true,%d)"%(u(i),100 if i<3 else 0) for i in range(1,5)))
+              for i in (1,2):
+                  ok("INSERT INTO education.collectibles VALUES ('%s','%s','education-1',0)"%(u(10+i),u(2+i)))
+                  ok("INSERT INTO education.listings VALUES ('%s','%s','%s',0,80,now()+interval '1 hour',true)"%(u(20+i),u(10+i),u(2+i)))
+          def purchase(req,listing,buyer):
+              return "SELECT education.purchase('%s','%s','%s',80)"%(u(req),u(listing),u(buyer))
+          def race(a,b):
+              barrier=threading.Barrier(2)
+              def run(q):
+                  barrier.wait()
+                  return sql(q)
+              with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                  return list(pool.map(run,[a,b]))
+          for label,a,b in [
+              ('same collectible',purchase(31,21,1),purchase(32,21,2)),
+              ('same XP balance',purchase(31,21,1),purchase(32,22,1))]:
+              for _ in range(10):
+                  reset()
+                  results=race(a,b)
+                  assert sorted(r.returncode==0 for r in results)==[False,True],[(r.returncode,r.stderr) for r in results]
+                  assert any('listing unavailable' in r.stderr or 'insufficient XP' in r.stderr for r in results)
+                  assert ok('SELECT count(*) FROM education.sales')=='1'
+                  assert ok('SELECT sum(xp) FROM education.accounts')=='200'
+                  assert ok('SELECT count(*) FROM education.collectibles WHERE version=1')=='1'
+                  assert ok('SELECT count(*) FROM education.listings WHERE NOT active')=='1'
+                  assert ok('SELECT count(*) FROM education.sales s JOIN education.collectibles c ON c.id=s.item_id WHERE c.owner_id=s.buyer_id')=='1'
+                  assert ok('SELECT count(*) FROM education.sales s JOIN education.accounts b ON b.id=s.buyer_id JOIN education.accounts a ON a.id=s.seller_id WHERE b.xp=20 AND a.xp=80')=='1'
+              print(label+': PASS (10 rounds)')
+          reset()
+          results=race(purchase(31,21,1),purchase(31,21,1))
+          assert all(r.returncode==0 for r in results)
+          assert ok('SELECT count(*) FROM education.sales')=='1'
+          assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(1))=='20'
+          assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(3))=='80'
+          print('duplicate request: PASS')
+          PY
