@@ -27,6 +27,31 @@ jobs:
         run: node education/collectible-policy.test.js
       - name: Secure database configuration regression
         run: node education/secure-pool.test.js
+      - name: Trusted evidence verifier regression
+        run: node education/trusted-evidence.test.js
+      - name: Backend role isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -c 'CREATE DATABASE role_test'
+          export PGDATABASE=role_test
+          psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/backend-roles.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF NOT has_table_privilege('edu_verifier','education.verified_award_evidence','INSERT') OR
+               has_function_privilege('edu_verifier','education.award(uuid,uuid,bigint)','EXECUTE') OR
+               has_table_privilege('edu_verifier','education.accounts','UPDATE') OR
+               has_table_privilege('edu_award_worker','education.verified_award_evidence','INSERT') OR
+               NOT has_function_privilege('edu_award_worker','education.award(uuid,uuid,bigint)','EXECUTE') OR
+               has_table_privilege('edu_award_worker','education.accounts','UPDATE') OR
+               NOT has_table_privilege('edu_mint_reader','education.nft_mint_outbox','SELECT') OR
+               has_table_privilege('edu_mint_reader','education.nft_mint_outbox','UPDATE') OR
+               has_function_privilege('edu_mint_reader','education.award(uuid,uuid,bigint)','EXECUTE')
+            THEN RAISE EXCEPTION 'role isolation failed'; END IF;
+          END $;
+          SQL
+          echo 'Backend role privilege matrix: PASS'
       - name: Run concurrent SQL tests
         shell: bash
         run: |
