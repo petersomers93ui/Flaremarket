@@ -1,0 +1,29 @@
+name: Education settlement concurrency
+on:
+  push:
+    branches: [feature/educational-nft-marketplace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  settlement:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v5
+      - name: Apply settlement schema
+        run: psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/mint-settlement.sql -f education/mint-recovery.sql
+      - name: Concurrent settlement and refund tests
+        run: python3 education/settlement-concurrency.py
