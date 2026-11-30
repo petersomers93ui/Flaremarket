@@ -146,7 +146,9 @@ describe("Flare Contracts on forked testnet", function () {
   let registry;
 
   before(async function () {
-    await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: hre.config.networks.hardhat.forking.url } }]);
+    const fork = hre.config.networks.hardhat.forking;
+    if (!fork) throw new Error("Run with COSTON2_INTEGRATION=1");
+    await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: fork.url, ...(fork.blockNumber ? { blockNumber: fork.blockNumber } : {}) } }]);
         
     provider = ethers.provider;
     registry = new ethers.Contract(CONTRACT_REGISTRY_ADDRESS, CONTRACT_REGISTRY_ABI, provider);

@@ -21,7 +21,7 @@ describe("ConditionalTokens", function() {
   let minter, oracle, notOracle, eoaTrader, fwdExecutor, counterparty;
 
   before(async () => {
-    await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: hre.config.networks.hardhat.forking.url } }]);
+    await hre.network.provider.send("hardhat_reset", []);
   });
 
   beforeEach(async function() {

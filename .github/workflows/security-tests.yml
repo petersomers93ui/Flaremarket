@@ -10,7 +10,7 @@ permissions:
 jobs:
   hardhat:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,7 +27,13 @@ jobs:
           name: dependency-lock-${{ github.job }}
           path: package-lock.json
       - run: npm run build
-      - run: npm test
+      - name: Local contract tests
+        run: npx hardhat test test/ConditionalTokens.js test/FPMM-*.js test/FPMM.js
+      - name: Coston2 integration and oracle tests
+        if: always()
+        env:
+          COSTON2_INTEGRATION: '1'
+        run: npx hardhat test test/FlareContracts.js test/IgniteOracle.js
   slither:
     runs-on: ubuntu-latest
     timeout-minutes: 20
