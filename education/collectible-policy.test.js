@@ -1,0 +1,18 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { validateCollectible, validateTrade } = require("./collectible-policy");
+const item = { economy: "education", kind: "collectible", tier: "education-1", ownerId: "seller" };
+const buyer = { id: "buyer", economy: "education", authorized: true, xp: 100 };
+const seller = { id: "seller", economy: "education", authorized: true };
+const trade = { item, buyer, seller, currency: "XP", price: 80 };
+for (const tier of ["education-1", "education-2", "education-3"]) assert.equal(validateCollectible({...item,tier}),true);
+for (const tier of ["epic","legendary","rare","common","EDUCATION-1","",null]) assert.throws(()=>validateCollectible({...item,tier}));
+assert.equal(validateTrade(trade),true);
+for (const currency of ["FLR","SGB","USD","SHIP"]) assert.throws(()=>validateTrade({...trade,currency}));
+for (const price of [-1,1.5,101,Infinity,NaN]) assert.throws(()=>validateTrade({...trade,price}));
+assert.throws(()=>validateTrade({...trade,item:{...item,economy:"adult"}}));
+assert.throws(()=>validateTrade({...trade,buyer:{...buyer,authorized:false}}));
+assert.throws(()=>validateTrade({...trade,seller:{...seller,authorized:false}}));
+assert.throws(()=>validateTrade({...trade,seller:{...seller,id:"other"}}));
+assert.throws(()=>validateTrade({...trade,buyer:{...buyer,id:"seller"}}));
+console.log("Educational collectible policy regression: PASS");
