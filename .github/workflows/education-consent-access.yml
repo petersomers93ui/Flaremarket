@@ -48,6 +48,7 @@ jobs:
           purchase="SELECT education.purchase('%s','%s','%s',80)"%(u(6),u(4),u(1))
           reject(award,'consent required')
           reject(purchase,'consent required')
+          ok("INSERT INTO education.guardian_verifications SELECT id,id,id,'test',id::text,true,true,true,now()-interval '3 days',now()+interval '2 days',NULL FROM education.accounts")
           ok("INSERT INTO education.consent(account_id,verified_at,expires_at,evidence_ref) SELECT id,now()-interval '2 days',now()-interval '1 day',id FROM education.accounts")
           reject(award,'consent required')
           reject(purchase,'consent required')
