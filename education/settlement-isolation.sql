@@ -24,3 +24,22 @@ BEGIN
 END;
 $test$;
 RESET ROLE;
+
+SET ROLE edu_freeze_worker;
+SELECT education.freeze_mint('00000000-0000-0000-0000-000000000005');
+RESET ROLE;
+DO $freeze_test$
+DECLARE q text;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM education.nft_mint_outbox WHERE operation_id='00000000-0000-0000-0000-000000000005' AND signing_frozen AND state='review') THEN RAISE EXCEPTION 'freeze missing'; END IF;
+ FOREACH q IN ARRAY ARRAY['signing_frozen=false','state=''pending''','signed_transaction=''0xabcd''','tx_hash=''0x''||repeat(''4'',64)'] LOOP
+ BEGIN
+ EXECUTE 'UPDATE education.nft_mint_outbox SET '||q||' WHERE operation_id=''00000000-0000-0000-0000-000000000005''';
+ RAISE EXCEPTION 'freeze bypass';
+ EXCEPTION WHEN raise_exception THEN
+ IF SQLERRM <> 'mint signing permanently frozen' THEN RAISE; END IF;
+ END;
+ END LOOP;
+ RAISE NOTICE 'Signing freeze mutation protection: PASS';
+END;
+$freeze_test$;
