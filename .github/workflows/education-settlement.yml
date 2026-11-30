@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mint_store_test'
           export PGDATABASE=mint_store_test
-          psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/mint-settlement.sql -f education/mint-recovery.sql -f education/mint-durable.sql
+          psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/mint-settlement.sql -f education/mint-recovery.sql -f education/mint-durable.sql -f education/settlement-roles.sql -f education/mint-freeze.sql
           d=$(mktemp -d)
           trap 'rm -rf "$d"' EXIT
           cp education/mint-store.js education/mint-store.test.js education/mint-crash-child.js "$d/"
