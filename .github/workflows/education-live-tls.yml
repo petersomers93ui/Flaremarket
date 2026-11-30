@@ -1,0 +1,36 @@
+name: Education live TLS verification
+on:
+  push:
+    branches: [feature/educational-nft-marketplace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify real PostgreSQL TLS handshake
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          trap 'docker rm -f edu-tls >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' -keyout "$d/server.key" -out "$d/server.crt"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=wrong-ca -keyout "$d/wrong.key" -out "$d/wrong.crt"
+          printf 'hostssl all all all scram-sha-256\n' > "$d/pg_hba.conf"
+          chmod 644 "$d/server.crt" "$d/pg_hba.conf"
+          sudo chown 999:999 "$d/server.key"
+          sudo chmod 600 "$d/server.key"
+          docker run -d --name edu-tls -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=test-only -v "$d/server.crt:/tls/server.crt:ro" -v "$d/server.key:/tls/server.key:ro" -v "$d/pg_hba.conf:/tls/pg_hba.conf:ro" postgres:16 -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key -c hba_file=/tls/pg_hba.conf -c ssl_min_protocol_version=TLSv1.2
+          export PGHOST=localhost PGPORT=55432 PGUSER=postgres PGPASSWORD=test-only PGDATABASE=postgres PGSSLMODE=verify-full PGSSLROOTCERT="$d/server.crt"
+          for i in $(seq 1 30); do if psql -X -Atc 'SELECT 1' >/dev/null 2>&1; then break; fi; sleep 2; done
+          test "$(psql -X -Atc 'SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()')" = t
+          psql -X -Atc 'SELECT version,cipher FROM pg_stat_ssl WHERE pid=pg_backend_pid()'
+          echo 'Verified live TLS: PASS'
+          if PGSSLROOTCERT="$d/wrong.crt" psql -X -Atc 'SELECT 1'; then exit 1; fi
+          echo 'Untrusted certificate rejection: PASS'
+          if PGHOST=127.0.0.1 psql -X -Atc 'SELECT 1'; then exit 1; fi
+          echo 'Hostname mismatch rejection: PASS'
+          if PGSSLMODE=disable psql -X -Atc 'SELECT 1'; then exit 1; fi
+          echo 'Plaintext rejection: PASS'
