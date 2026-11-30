@@ -1,0 +1,75 @@
+name: Education malicious XP award tests
+on:
+  push:
+    branches: [feature/educational-nft-marketplace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  awards:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Malicious awards
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f education/ledger.sql
+          python3 - <<'PY'
+          import subprocess, concurrent.futures, threading
+          def u(n): return '00000000-0000-0000-0000-%012d'%n
+          def sql(q): return subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-At','-c',q],capture_output=True,text=True)
+          def ok(q):
+              r=sql(q)
+              assert r.returncode==0,r.stderr
+              return r.stdout.strip()
+          def award(e,a,n): return "SELECT education.award('%s','%s',%s)"%(u(e),u(a),n)
+          def snapshot():
+              return ok("SELECT (SELECT json_agg(a ORDER BY id) FROM education.accounts a)::text || '|' || coalesce((SELECT json_agg(w ORDER BY evidence_id) FROM education.awards w)::text,'[]')")
+          def reject(label,q,expected):
+              before=snapshot()
+              r=sql(q)
+              assert r.returncode!=0 and expected in r.stderr,(label,r.stderr)
+              assert snapshot()==before,label+' changed ledger'
+              print(label+': PASS')
+          ok("INSERT INTO education.accounts VALUES ('%s',true,0),('%s',false,0),('%s',true,0)"%(u(1),u(2),u(3)))
+          ok(award(10,1,100))
+          reject('negative award',award(11,1,-1),'invalid award')
+          reject('zero award',award(11,1,0),'invalid award')
+          reject('null award',award(11,1,'NULL'),'invalid award')
+          reject('replayed evidence',award(10,1,100),'duplicate key')
+          reject('replayed evidence different account',award(10,3,100),'duplicate key')
+          reject('disabled account',award(12,2,100),'account unavailable')
+          reject('unknown account',award(12,9,100),'foreign key')
+          reject('overflow rollback',award(13,1,9223372036854775807),'bigint out of range')
+          ok('CREATE ROLE education_untrusted NOLOGIN')
+          reject('untrusted award','SET ROLE education_untrusted; '+award(14,1,100),'permission denied')
+          reject('untrusted direct balance update',"SET ROLE education_untrusted; UPDATE education.accounts SET xp=999999",'permission denied')
+          barrier=threading.Barrier(2)
+          def run(_):
+              barrier.wait()
+              return sql(award(15,1,50))
+          with concurrent.futures.ThreadPoolExecutor(2) as pool:
+              results=list(pool.map(run,range(2)))
+          assert sorted(r.returncode==0 for r in results)==[False,True]
+          assert any('duplicate key' in r.stderr for r in results)
+          assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(1))=='150'
+          assert ok('SELECT count(*) FROM education.awards')=='2'
+          print('concurrent duplicate award: PASS')
+          # Deliberate security gate: a fresh fabricated evidence ID must not mint XP.
+          # Current reference ledger trusts its caller, so this gate is expected to fail
+          # until verified evidence and server-side award authorization are implemented.
+          reject('fabricated evidence',award(999,1,1000000),'unverified evidence')
+          PY
