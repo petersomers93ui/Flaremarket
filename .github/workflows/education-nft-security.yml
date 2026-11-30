@@ -1,0 +1,31 @@
+name: Education NFT contract security
+on:
+  push:
+    branches: [feature/educational-nft-marketplace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  nft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Isolated compile and security tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          mkdir -p "$d/contracts" "$d/test"
+          cp contracts/Education/EducationalCollectible.sol "$d/contracts/"
+          cp education/nft-security.test.js "$d/test/"
+          cd "$d"
+          npm init -y
+          npm install --save-exact hardhat@2.26.3 @nomicfoundation/hardhat-ethers@3.0.8 @nomicfoundation/hardhat-chai-matchers@2.0.8 ethers@6.13.5 chai@4.5.0 @openzeppelin/contracts@5.0.2
+          cat > hardhat.config.js <<'JS'
+          require("@nomicfoundation/hardhat-ethers");
+          require("@nomicfoundation/hardhat-chai-matchers");
+          module.exports={solidity:{version:"0.8.26",settings:{evmVersion:"london",optimizer:{enabled:true,runs:200}}}};
+          JS
+          npx --no-install hardhat compile
+          npx --no-install hardhat test --no-compile
