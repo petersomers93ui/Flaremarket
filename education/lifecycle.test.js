@@ -37,6 +37,35 @@ describe("Database and blockchain lifecycle",function(){
  expect(await contract.balanceOf(recipient)).to.equal(1n);
  expect((await pool.query("SELECT xp FROM education.accounts WHERE id=$1",[a])).rows[0].xp).to.equal("75");
  expect((await pool.query("SELECT state FROM education.mint_reservations WHERE operation_id=$1",[op])).rows[0].state).to.equal("settled");
+
+// Second operation: reserve XP, persist a real signed transaction, then force a revert.
+ const item2="00000000-0000-0000-0000-000000000006",op2="00000000-0000-0000-0000-000000000007";
+ await pool.query("INSERT INTO education.collectibles(id,owner_id,tier) VALUES($1,$2,'education-1')",[item2,a]);
+ await pool.query("INSERT INTO education.nft_mint_outbox(operation_id,collectible_id,token_id,chain_id,recipient,tier,contract_address) VALUES($1,$2,2,16,$3,1,$4)",[op2,item2,recipient,address]);
+ await pool.query("SELECT education.reserve_mint($1,$2,25)",[op2,a]);
+ await pool.query("INSERT INTO education.mint_authorizations(operation_id,recipient,contract_address,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[op2,recipient,address]);
+ const operation=ethers.zeroPadValue("0x"+op2.replace(/-/g,""),32);
+ const raw=await signer.signTransaction({to:address,data:contract.interface.encodeFunctionData("mint",[recipient,2,1,operation]),chainId:16,nonce:await signer.getNonce("pending"),gasLimit:500000,gasPrice:10000000000n,type:0,value:0});
+ const failedHash=ethers.keccak256(raw);
+ await args.store.withSignerLease(16,signer.address,async s=>{await s.persistSignedTransaction(op2,raw,failedHash);});
+ await contract.pause();
+ try{await ethers.provider.broadcastTransaction(raw);}catch(e){if(!(await ethers.provider.getTransactionReceipt(failedHash)))throw e;}
+ const receipt=await ethers.provider.getTransactionReceipt(failedHash);
+ expect(receipt.status).to.equal(0);
+ await pool.query("SELECT education.freeze_mint($1)",[op2]);
+ const {verifyFailedMint}=require("../failure-verifier");
+ const failure=await verifyFailedMint({provider:ethers.provider,ethers,chainId:16,contractAddress:address,signerAddress:signer.address,job:{operationId:op2,chainId:16,recipient,tier:1,tokenId:"2",txHash:failedHash,signedTransaction:raw}});
+ const verifier=await pool.connect();
+ try{
+ await verifier.query("SET ROLE edu_receipt_verifier");
+ await verifier.query("INSERT INTO education.mint_failure_evidence(operation_id,tx_hash,block_hash,block_number) VALUES($1,$2,$3,$4)",[op2,failedHash,failure.blockHash,failure.blockNumber]);
+ }finally{verifier.release(true);}
+ // Test administrator only; production refund execution is deliberately not granted.
+ await Promise.all(Array.from({length:8},()=>pool.query("SELECT education.refund_failed_mint($1)",[op2])));
+ expect((await pool.query("SELECT xp FROM education.accounts WHERE id=$1",[a])).rows[0].xp).to.equal("75");
+ expect((await pool.query("SELECT state FROM education.mint_reservations WHERE operation_id=$1",[op2])).rows[0].state).to.equal("refunded");
+ expect(await contract.balanceOf(recipient)).to.equal(1n);
+ expect(await contract.usedOperation(operation)).to.equal(false);
  }finally{await pool.end();}
  });
 });
