@@ -19,6 +19,7 @@ jobs:
           mkdir -p "$d/contracts" "$d/test"
           cp contracts/Education/EducationalCollectible.sol "$d/contracts/"
           cp education/nft-security.test.js "$d/test/"
+          cp education/failure-verifier.js education/failure-verifier.test.js "$d/"
           cd "$d"
           npm init -y
           npm install --save-exact hardhat@2.26.3 @nomicfoundation/hardhat-ethers@3.0.8 @nomicfoundation/hardhat-chai-matchers@2.0.8 ethers@6.13.5 chai@4.5.0 @openzeppelin/contracts@5.0.2
@@ -29,3 +30,5 @@ jobs:
           JS
           npx --no-install hardhat compile
           npx --no-install hardhat test --no-compile
+
+          node failure-verifier.test.js
