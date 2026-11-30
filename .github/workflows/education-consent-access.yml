@@ -22,7 +22,7 @@ jobs:
       PGPASSWORD: test-only
       PGDATABASE: postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f education/ledger.sql
