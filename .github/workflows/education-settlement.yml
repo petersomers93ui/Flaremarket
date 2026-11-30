@@ -37,8 +37,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/mint-settlement.sql -f education/mint-recovery.sql -f education/mint-durable.sql
           d=$(mktemp -d)
           trap 'rm -rf "$d"' EXIT
-          cp education/mint-store.js education/mint-store.test.js "$d/"
+          cp education/mint-store.js education/mint-store.test.js education/mint-crash-child.js "$d/"
           cd "$d"
           npm init -y
           npm install --save-exact pg@8.13.3
-          node mint-store.test.js
+          timeout 60s node mint-store.test.js
