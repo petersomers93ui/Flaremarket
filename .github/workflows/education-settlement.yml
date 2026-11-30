@@ -42,3 +42,4 @@ jobs:
           npm init -y
           npm install --save-exact pg@8.13.3
           timeout 60s node mint-store.test.js
+          psql -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/education/settlement-isolation.sql"
