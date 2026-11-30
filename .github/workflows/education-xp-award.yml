@@ -45,6 +45,7 @@ jobs:
               assert snapshot()==before,label+' changed ledger'
               print(label+': PASS')
           ok("INSERT INTO education.accounts VALUES ('%s',true,0),('%s',false,0),('%s',true,0)"%(u(1),u(2),u(3)))
+          ok("INSERT INTO education.consent (account_id,verified_at,expires_at,evidence_ref) SELECT id,now()-interval '1 day',now()+interval '1 day',id FROM education.accounts")
           ok(award(10,1,100))
           reject('negative award',award(11,1,-1),'invalid award')
           reject('zero award',award(11,1,0),'invalid award')
@@ -52,7 +53,7 @@ jobs:
           reject('replayed evidence',award(10,1,100),'duplicate key')
           reject('replayed evidence different account',award(10,3,100),'duplicate key')
           reject('disabled account',award(12,2,100),'account unavailable')
-          reject('unknown account',award(12,9,100),'foreign key')
+          reject('unknown account',award(12,9,100),'consent required')
           reject('overflow rollback',award(13,1,9223372036854775807),'bigint out of range')
           ok('CREATE ROLE education_untrusted NOLOGIN')
           reject('untrusted award','SET ROLE education_untrusted; '+award(14,1,100),'permission denied')
