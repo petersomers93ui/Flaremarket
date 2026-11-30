@@ -18,7 +18,7 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           mkdir -p "$d/contracts" "$d/test"
           cp contracts/Education/EducationalCollectible.sol "$d/contracts/"
-          cp education/nft-security.test.js "$d/test/"
+          cp education/nft-security.test.js education/broadcast-recovery.test.js "$d/test/"
           cp education/failure-verifier.js education/failure-verifier.test.js "$d/"
           cd "$d"
           npm init -y
