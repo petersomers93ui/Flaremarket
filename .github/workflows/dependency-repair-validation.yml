@@ -24,7 +24,7 @@ jobs:
         run: npm audit fix --ignore-scripts
         continue-on-error: true
       - name: Save candidate dependency lock
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: candidate-dependency-lock
           path: |
@@ -44,7 +44,7 @@ jobs:
         run: npm audit --omit=dev --json > audit-production.json
       - name: Upload audit evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: candidate-audit-reports
           path: audit-*.json
