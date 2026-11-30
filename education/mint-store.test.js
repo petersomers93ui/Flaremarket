@@ -1,6 +1,8 @@
 "use strict";
 const assert=require("node:assert/strict");
 const {Pool}=require("pg");
+const {fork}=require("node:child_process");
+const {once}=require("node:events");
 const {createMintStore}=require("./mint-store");
 (async()=>{
  const pool=new Pool({max:4});
@@ -15,9 +17,23 @@ const {createMintStore}=require("./mint-store");
  await pool.query("SELECT education.reserve_mint($1,$2,25)",[op,a]);
  await pool.query("INSERT INTO education.mint_authorizations(operation_id,recipient,contract_address,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[op,recipient,contract]);
  let store=createMintStore(pool);
+ const child=fork(require.resolve("./mint-crash-child"),[op,recipient,contract,raw,hash],{stdio:["ignore","inherit","inherit","ipc"]});
+ const exited=once(child,"exit");
+ const timer=setTimeout(()=>child.kill("SIGKILL"),15000);
+ try {
+ const [message]=await Promise.race([once(child,"message"),exited.then(()=>{throw Error("Child exited before persistence")})]);
+ assert.equal(message,"persisted");
+ child.kill("SIGKILL");
+ const [code,signal]=await exited;
+ assert.equal(signal,"SIGKILL");
+ } finally {clearTimeout(timer);if(child.exitCode===null&&child.signalCode===null)child.kill("SIGKILL");}
+ await store.withSignerLease(16,recipient,async s=>{
+ const j=await s.claimAuthorizedReservation(16,contract);assert.equal(j.signedTransaction,raw);
+ });
+ console.log("Actual SIGKILL and database lease recovery: PASS");
  await assert.rejects(store.withSignerLease(16,recipient,async s=>{
  const j=await s.claimAuthorizedReservation(16,contract);assert.equal(j.operationId,op);
- await s.persistSignedTransaction(op,raw,hash);throw Error("simulated crash");
+ assert.equal(j.signedTransaction,raw);throw Error("simulated crash");
  }),/simulated crash/);
  store=createMintStore(pool);
  await store.withSignerLease(16,recipient,async s=>{
