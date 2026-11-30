@@ -37,7 +37,7 @@ jobs:
           export PGDATABASE=role_test
           psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/backend-roles.sql
           psql -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $rolecheck$
           BEGIN
             IF NOT has_table_privilege('edu_verifier','education.verified_award_evidence','INSERT') OR
                has_function_privilege('edu_verifier','education.award(uuid,uuid,bigint)','EXECUTE') OR
@@ -49,7 +49,7 @@ jobs:
                has_table_privilege('edu_mint_reader','education.nft_mint_outbox','UPDATE') OR
                has_function_privilege('edu_mint_reader','education.award(uuid,uuid,bigint)','EXECUTE')
             THEN RAISE EXCEPTION 'role isolation failed'; END IF;
-          END $;
+          END $rolecheck$;
           SQL
           echo 'Backend role privilege matrix: PASS'
       - name: Run concurrent SQL tests
