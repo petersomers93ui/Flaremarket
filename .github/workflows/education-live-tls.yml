@@ -15,16 +15,25 @@ jobs:
         run: |
           set -euo pipefail
           d=$(mktemp -d)
-          trap 'docker rm -f edu-tls >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
+          trap 'docker logs edu-tls 2>&1 || true; docker rm -f edu-tls >/dev/null 2>&1 || true; rm -rf "$d"' EXIT
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' -keyout "$d/server.key" -out "$d/server.crt"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=wrong-ca -keyout "$d/wrong.key" -out "$d/wrong.crt"
-          printf 'hostssl all all all scram-sha-256\n' > "$d/pg_hba.conf"
+          printf 'local all all trust\nhostssl all all all scram-sha-256\n' > "$d/pg_hba.conf"
           chmod 644 "$d/server.crt" "$d/pg_hba.conf"
-          sudo chown 999:999 "$d/server.key"
+          docker pull postgres:16
+          uid=$(docker run --rm --entrypoint id postgres:16 -u postgres)
+          gid=$(docker run --rm --entrypoint id postgres:16 -g postgres)
+          sudo chown "$uid:$gid" "$d/server.key"
           sudo chmod 600 "$d/server.key"
           docker run -d --name edu-tls -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=test-only -v "$d/server.crt:/tls/server.crt:ro" -v "$d/server.key:/tls/server.key:ro" -v "$d/pg_hba.conf:/tls/pg_hba.conf:ro" postgres:16 -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key -c hba_file=/tls/pg_hba.conf -c ssl_min_protocol_version=TLSv1.2
           export PGHOST=localhost PGPORT=55432 PGUSER=postgres PGPASSWORD=test-only PGDATABASE=postgres PGSSLMODE=verify-full PGSSLROOTCERT="$d/server.crt"
-          for i in $(seq 1 30); do if psql -X -Atc 'SELECT 1' >/dev/null 2>&1; then break; fi; sleep 2; done
+          ready=false
+          for i in $(seq 1 30); do
+            if psql -X -Atc 'SELECT 1' >/dev/null 2>&1; then ready=true; break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' edu-tls)" != true ]; then break; fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then docker logs edu-tls; psql -X -Atc 'SELECT 1'; exit 1; fi
           test "$(psql -X -Atc 'SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()')" = t
           psql -X -Atc 'SELECT version,cipher FROM pg_stat_ssl WHERE pid=pg_backend_pid()'
           echo 'Verified live TLS: PASS'
