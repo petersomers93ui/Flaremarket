@@ -22,7 +22,7 @@ jobs:
       PGPASSWORD: test-only
       PGDATABASE: postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Malicious awards
         run: |
           set -euo pipefail
