@@ -1,0 +1,70 @@
+name: Education consent and database access
+on:
+  push:
+    branches: [feature/educational-nft-marketplace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  access:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f education/ledger.sql
+          python3 - <<'PY'
+          import subprocess
+          def u(n): return '00000000-0000-0000-0000-%012d'%n
+          def sql(q): return subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-At','-c',q],capture_output=True,text=True)
+          def ok(q):
+              r=sql(q)
+              assert r.returncode==0,r.stderr
+              return r.stdout.strip()
+          def snapshot():
+              return ok("SELECT json_build_array((SELECT json_agg(a ORDER BY id) FROM education.accounts a),(SELECT json_agg(c ORDER BY id) FROM education.collectibles c),(SELECT json_agg(l ORDER BY id) FROM education.listings l),(SELECT json_agg(s ORDER BY request_id) FROM education.sales s),(SELECT json_agg(w ORDER BY evidence_id) FROM education.awards w),(SELECT json_agg(c ORDER BY account_id) FROM education.consent c))")
+          def reject(q,reason):
+              before=snapshot()
+              r=sql(q)
+              assert r.returncode!=0 and reason in r.stderr,r.stderr
+              assert snapshot()==before
+          ok("INSERT INTO education.accounts VALUES ('%s',true,100),('%s',true,0)"%(u(1),u(2)))
+          ok("INSERT INTO education.collectibles VALUES ('%s','%s','education-1',0)"%(u(3),u(2)))
+          ok("INSERT INTO education.listings VALUES ('%s','%s','%s',0,80,now()+interval '1 hour',true)"%(u(4),u(3),u(2)))
+          award="SELECT education.award('%s','%s',10)"%(u(5),u(1))
+          purchase="SELECT education.purchase('%s','%s','%s',80)"%(u(6),u(4),u(1))
+          reject(award,'consent required')
+          reject(purchase,'consent required')
+          ok("INSERT INTO education.consent(account_id,verified_at,expires_at,evidence_ref) SELECT id,now()-interval '2 days',now()-interval '1 day',id FROM education.accounts")
+          reject(award,'consent required')
+          reject(purchase,'consent required')
+          ok("UPDATE education.consent SET expires_at=now()+interval '1 day',revoked_at=now()")
+          reject(award,'consent required')
+          reject(purchase,'consent required')
+          ok("UPDATE education.consent SET revoked_at=NULL WHERE account_id='%s'"%u(1))
+          reject(purchase,'consent required')
+          ok("UPDATE education.consent SET revoked_at=NULL")
+          ok("CREATE ROLE education_client NOLOGIN")
+          # Grant schema visibility to test object permissions independently.
+          ok("GRANT USAGE ON SCHEMA education TO education_client")
+          for q in [award,purchase,"SELECT * FROM education.accounts","SELECT * FROM education.consent","UPDATE education.accounts SET xp=999999","UPDATE education.consent SET revoked_at=NULL","DELETE FROM education.awards","UPDATE education.collectibles SET owner_id='%s'"%u(1),"UPDATE education.listings SET price=0","SELECT * FROM education.sales"]:
+              reject("SET ROLE education_client; "+q,'permission denied')
+          ok(award)
+          ok(purchase)
+          assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(1))=='30'
+          assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(2))=='80'
+          print('Consent and untrusted role tests passed')
+          PY
