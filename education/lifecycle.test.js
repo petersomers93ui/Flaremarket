@@ -43,6 +43,17 @@ describe("Database and blockchain lifecycle",function(){
  expect(hash).to.equal(accepted);
  console.log("Combined SIGKILL after broadcast and restart: PASS");
  const evidence=await verifyMintReceipt({provider:ethers.provider,ethers,contractAddress:address,chainId:16,job:{operationId:op,chainId:16,recipient,tier:1,tokenId:"1",txHash:hash}});
+ // Simulate inconsistent RPC responses without changing the actual chain.
+ const verifyArgs={provider:ethers.provider,ethers,contractAddress:address,chainId:16,job:{operationId:op,chainId:16,recipient,tier:1,tokenId:"1",txHash:hash}};
+ const reject=async(overrides)=>{
+ const provider=new Proxy(ethers.provider,{get(target,key){if(key in overrides)return overrides[key];const v=Reflect.get(target,key,target);return typeof v==="function"?v.bind(target):v;}});
+ let rejected=false;try{await verifyMintReceipt({...verifyArgs,provider});}catch{rejected=true;}expect(rejected).to.equal(true);
+ };
+ await reject({getTransactionReceipt:async()=>null});
+ await reject({getTransactionReceipt:async()=>{throw Error("RPC offline");}});
+ await reject({getBlock:async(tag)=>{const b=await ethers.provider.getBlock(tag);return tag==="finalized"?{number:0,hash:b.hash}:b;}});
+ await reject({getBlock:async(tag)=>{const b=await ethers.provider.getBlock(tag);return tag===evidence.blockNumber?{number:b.number,hash:"0x"+"f".repeat(64)}:b;}});
+ console.log("RPC outage, missing receipt, unfinalized and noncanonical block rejection: PASS");
  const c=await pool.connect();
  try{
  await c.query("SET ROLE edu_receipt_verifier");
