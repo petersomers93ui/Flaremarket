@@ -30,7 +30,7 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           mkdir -p "$d/contracts" "$d/test"
           psql -v ON_ERROR_STOP=1 -f education/ledger.sql -f education/nft-outbox.sql -f education/mint-settlement.sql -f education/mint-recovery.sql -f education/mint-durable.sql -f education/settlement-roles.sql -f education/mint-freeze.sql
-          cp education/mint-store.js education/mint-worker.js "$d/"
+          cp education/lifecycle-crash-child.js education/mint-store.js education/mint-worker.js "$d/"
           cp education/lifecycle.test.js "$d/test/"
           cp contracts/Education/EducationalCollectible.sol "$d/contracts/"
           cp education/nft-security.test.js education/broadcast-recovery.test.js "$d/test/"
@@ -41,9 +41,17 @@ jobs:
           cat > hardhat.config.js <<'JS'
           require("@nomicfoundation/hardhat-ethers");
           require("@nomicfoundation/hardhat-chai-matchers");
-          module.exports={networks:{hardhat:{chainId:16}},solidity:{version:"0.8.26",settings:{evmVersion:"london",optimizer:{enabled:true,runs:200}}}};
+          module.exports={networks:{hardhat:{chainId:16},localhost:{url:"http://127.0.0.1:8545",chainId:16}},solidity:{version:"0.8.26",settings:{evmVersion:"london",optimizer:{enabled:true,runs:200}}}};
           JS
           npx --no-install hardhat compile
-          npx --no-install hardhat test --no-compile
+          npx --no-install hardhat test --no-compile test/nft-security.test.js test/broadcast-recovery.test.js
+          npx --no-install hardhat node --hostname 127.0.0.1 > node.log 2>&1 &
+          nodepid=$!
+          trap 'kill "$nodepid" 2>/dev/null || true; cat node.log; rm -rf "$d"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' http://127.0.0.1:8545 | grep -q '0x10'; then break; fi
+            sleep 1
+          done
+          timeout 90s npx --no-install hardhat test --no-compile --network localhost test/lifecycle.test.js
 
           node failure-verifier.test.js
