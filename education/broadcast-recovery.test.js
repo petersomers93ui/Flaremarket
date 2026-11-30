@@ -2,7 +2,9 @@ const {expect}=require("chai");
 const {ethers}=require("hardhat");
 describe("Broadcast recovery on local EVM",function(){
  it("recovers accepted transaction by original hash without minting twice",async function(){
- const [admin,minter,alice]=await ethers.getSigners();
+ const [admin,,alice]=await ethers.getSigners();
+ const minter=ethers.Wallet.createRandom().connect(ethers.provider);
+ await (await admin.sendTransaction({to:minter.address,value:ethers.parseEther('1')})).wait();
  const nft=await ethers.deployContract("EducationalCollectible",[admin.address]);await nft.waitForDeployment();
  await nft.grantRole(await nft.MINTER_ROLE(),minter.address);await nft.unpause();
  const op=ethers.zeroPadValue("0x01",32);
