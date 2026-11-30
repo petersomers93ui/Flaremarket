@@ -95,6 +95,26 @@ describe("Database and blockchain lifecycle",function(){
  expect((await pool.query("SELECT state FROM education.mint_reservations WHERE operation_id=$1",[op2])).rows[0].state).to.equal("refunded");
  expect(await contract.balanceOf(recipient)).to.equal(1n);
  expect(await contract.usedOperation(operation)).to.equal(false);
+ // Actual local chain rollback: mint after snapshot, then remove the block.
+ await contract.unpause();
+ const snapshot=await ethers.provider.send("evm_snapshot",[]);
+ const op3="00000000-0000-0000-0000-000000000008";
+ const bytes3=ethers.zeroPadValue("0x"+op3.replace(/-/g,""),32);
+ const sent=await contract.connect(signer).mint(recipient,3,1,bytes3);
+ await sent.wait();
+ expect(await contract.balanceOf(recipient)).to.equal(2n);
+ expect(await ethers.provider.send("evm_revert",[snapshot])).to.equal(true);
+ expect(await contract.balanceOf(recipient)).to.equal(1n);
+ let rejected=false;
+ try{await verifyMintReceipt({provider:ethers.provider,ethers,contractAddress:address,chainId:16,job:{operationId:op3,chainId:16,recipient,tier:1,tokenId:"3",txHash:sent.hash}});}catch{rejected=true;}
+ expect(rejected).to.equal(true);
+ console.log("Actual local chain rollback receipt rejection: PASS");
+ // Emergency signer revocation must prevent further minting.
+ await contract.revokeRole(await contract.MINTER_ROLE(),signer.address);
+ await expect(contract.connect(signer).mint(recipient,3,1,bytes3)).to.be.reverted;
+ await contract.pause();
+ expect(await contract.paused()).to.equal(true);
+ console.log("Emergency signer revocation and pause: PASS");
  }finally{await pool.end();}
  });
 });
