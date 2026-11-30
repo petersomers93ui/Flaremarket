@@ -1,10 +1,10 @@
 "use strict";
 // Server-side policy helpers; not a ledger or an authorization boundary.
-const forbidden = new Set(["epic", "legendary"]);
+const allowed = new Set(["education-1", "education-2", "education-3"]);
 function validateCollectible(item) {
   if (!item || item.economy !== "education" || item.kind !== "collectible")
     throw new Error("Only educational collectibles may trade");
-  if (typeof item.tier !== "string" || !item.tier.trim() || forbidden.has(item.tier.trim().toLowerCase()))
+  if (!allowed.has(item.tier))
     throw new Error("Invalid educational tier");
   return true;
 }
