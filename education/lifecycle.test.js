@@ -23,7 +23,25 @@ describe("Database and blockchain lifecycle",function(){
  for(let i=0;i<2;i++)await pool.query("SELECT education.reserve_mint($1,$2,25)",[op,a]);
  await pool.query("INSERT INTO education.mint_authorizations(operation_id,recipient,contract_address,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[op,recipient,address]);
  const args={store:createMintStore(pool),signer,contract,provider:ethers.provider,chainId:16,ethers};
+ const child=require("child_process").fork(require.resolve("../lifecycle-crash-child"),[],{env:{...process.env,TEST_SIGNER_KEY:signer.privateKey,TEST_CONTRACT:address}});
+ const exited=new Promise(resolve=>child.once("exit",(code,signal)=>resolve({code,signal})));
+ let accepted;
+ try{
+ accepted=await new Promise((resolve,reject)=>{
+ const timer=setTimeout(()=>reject(Error("Crash checkpoint timeout")),15000);
+ child.once("message",m=>{clearTimeout(timer);resolve(m.hash);});
+ child.once("exit",()=>{clearTimeout(timer);reject(Error("Worker exited before checkpoint"));});
+ });
+ }finally{child.kill("SIGKILL");}
+ expect((await exited).signal).to.equal("SIGKILL");
+ const before=(await pool.query("SELECT state,tx_hash,signed_transaction FROM education.nft_mint_outbox WHERE operation_id=$1",[op])).rows[0];
+ expect(before.state).to.equal("pending");
+ expect(before.tx_hash).to.equal(accepted);
+ expect(ethers.keccak256(before.signed_transaction)).to.equal(accepted);
+ expect((await ethers.provider.getTransactionReceipt(accepted)).status).to.equal(1);
  const hash=await mintNext(args);
+ expect(hash).to.equal(accepted);
+ console.log("Combined SIGKILL after broadcast and restart: PASS");
  const evidence=await verifyMintReceipt({provider:ethers.provider,ethers,contractAddress:address,chainId:16,job:{operationId:op,chainId:16,recipient,tier:1,tokenId:"1",txHash:hash}});
  const c=await pool.connect();
  try{
