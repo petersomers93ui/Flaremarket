@@ -34,6 +34,7 @@ module.exports = {
   //   enabled: false,
   // },
   networks: {
+    ...require('./education/networks'),
     baseSepolia: {
       url: 'https://base-sepolia.g.alchemy.com/v2/rGCTaF-9bBmbfeSTu8XivBMqMaqlUgsB',
       chainId: 84532,
