@@ -83,4 +83,18 @@ jobs:
           reject('untrusted evidence creation',"SET ROLE education_untrusted; INSERT INTO education.verified_award_evidence(id,account_id,amount,provider,event_ref) VALUES ('%s','%s',25,'fake','fake')"%(u(99),u(1)),'permission denied')
           ok(award(16,1,25))
           reject('reused verified evidence',award(16,1,25),'duplicate key')
+          def event(e,a,provider,ref):
+              return "INSERT INTO education.verified_award_evidence(id,account_id,amount,provider,event_ref) VALUES ('%s','%s',25,'%s','%s')"%(u(e),u(a),provider,ref)
+          ok(event(30,1,'test','duplicate-event'))
+          evidence_before=ok("SELECT json_agg(v ORDER BY id)::text FROM education.verified_award_evidence v")
+          reject('duplicate provider event same account',event(31,1,'test','duplicate-event'),'duplicate key')
+          reject('duplicate provider event different account',event(32,3,'test','duplicate-event'),'duplicate key')
+          assert ok("SELECT json_agg(v ORDER BY id)::text FROM education.verified_award_evidence v")==evidence_before
+          reject('award from duplicate event ID',award(31,1,25),'unverified evidence')
+          reject('award from cross-account duplicate event ID',award(32,3,25),'unverified evidence')
+          ok(award(30,1,25))
+          assert ok("SELECT xp FROM education.accounts WHERE id='%s'"%u(1))=='200'
+          assert ok("SELECT count(*) FROM education.verified_award_evidence WHERE provider='test' AND event_ref='duplicate-event'")=='1'
+          assert ok('SELECT count(*) FROM education.awards')=='4'
+          print('duplicate provider event ledger integrity: PASS')
           PY
