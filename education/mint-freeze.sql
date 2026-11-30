@@ -27,4 +27,39 @@ ALTER FUNCTION education.freeze_mint(uuid) OWNER TO edu_settlement_owner;
 REVOKE ALL ON FUNCTION education.freeze_mint(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION education.freeze_mint(uuid) TO edu_freeze_worker;
 -- Do not enable refunds until independent evidence and exclusive signer controls are tested.
+-- Serialize evidence insertion with settlement on the same operation.
+CREATE FUNCTION education.guard_mint_evidence() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $evidence$
+DECLARE o education.nft_mint_outbox%ROWTYPE; s text;
+BEGIN
+ SELECT * INTO STRICT o FROM education.nft_mint_outbox WHERE operation_id=NEW.operation_id FOR UPDATE;
+ SELECT state INTO STRICT s FROM education.mint_reservations WHERE operation_id=NEW.operation_id FOR UPDATE;
+ IF s<>'reserved' OR o.tx_hash IS DISTINCT FROM NEW.tx_hash THEN RAISE EXCEPTION 'evidence does not match active reservation'; END IF;
+ IF TG_TABLE_NAME='mint_failure_evidence' THEN
+ IF NOT o.signing_frozen OR EXISTS(SELECT 1 FROM education.mint_success_evidence WHERE operation_id=NEW.operation_id) THEN RAISE EXCEPTION 'freeze and unambiguous failure required'; END IF;
+ ELSE
+ IF EXISTS(SELECT 1 FROM education.mint_failure_evidence WHERE operation_id=NEW.operation_id) THEN RAISE EXCEPTION 'conflicting evidence'; END IF;
+ END IF;
+ RETURN NEW;
+END;
+$evidence$;
+ALTER FUNCTION education.guard_mint_evidence() OWNER TO edu_settlement_owner;
+REVOKE ALL ON FUNCTION education.guard_mint_evidence() FROM PUBLIC;
+CREATE TRIGGER guard_failure_evidence BEFORE INSERT ON education.mint_failure_evidence FOR EACH ROW EXECUTE FUNCTION education.guard_mint_evidence();
+CREATE TRIGGER guard_success_evidence BEFORE INSERT ON education.mint_success_evidence FOR EACH ROW EXECUTE FUNCTION education.guard_mint_evidence();
+CREATE OR REPLACE FUNCTION education.refund_failed_mint(p_operation uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $refund$
+DECLARE o education.nft_mint_outbox%ROWTYPE; r education.mint_reservations%ROWTYPE;
+BEGIN
+ SELECT * INTO STRICT o FROM education.nft_mint_outbox WHERE operation_id=p_operation FOR UPDATE;
+ SELECT * INTO STRICT r FROM education.mint_reservations WHERE operation_id=p_operation FOR UPDATE;
+ IF r.state='refunded' THEN RETURN; END IF;
+ IF r.state<>'reserved' OR o.state<>'review' OR NOT o.signing_frozen OR o.signed_transaction IS NULL OR o.tx_hash IS NULL THEN RAISE EXCEPTION 'frozen reservation required'; END IF;
+ IF EXISTS(SELECT 1 FROM education.mint_success_evidence WHERE operation_id=p_operation) OR NOT EXISTS(SELECT 1 FROM education.mint_failure_evidence WHERE operation_id=p_operation AND tx_hash=o.tx_hash) THEN RAISE EXCEPTION 'unambiguous verified failure required'; END IF;
+ UPDATE education.accounts SET xp=xp+r.price WHERE id=r.account_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'account missing'; END IF;
+ UPDATE education.mint_reservations SET state='refunded' WHERE operation_id=p_operation;
+END;
+$refund$;
+REVOKE ALL ON FUNCTION education.refund_failed_mint(uuid) FROM PUBLIC;
+-- No execution grants: exclusive signer and independent RPC still required.
 COMMIT;
