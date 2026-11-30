@@ -7,6 +7,18 @@ CREATE TABLE education.accounts (
  id uuid PRIMARY KEY, enabled boolean NOT NULL DEFAULT false,
  xp bigint NOT NULL DEFAULT 0 CHECK (xp >= 0)
 );
+CREATE TABLE education.consent (
+ account_id uuid PRIMARY KEY REFERENCES education.accounts,
+ verified_at timestamptz NOT NULL,
+ expires_at timestamptz NOT NULL CHECK (expires_at > verified_at),
+ revoked_at timestamptz,
+ evidence_ref uuid NOT NULL UNIQUE
+);
+CREATE FUNCTION education.has_consent(p_account uuid)
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $
+ SELECT EXISTS (SELECT 1 FROM education.consent WHERE account_id=p_account
+ AND verified_at<=clock_timestamp() AND expires_at>clock_timestamp() AND revoked_at IS NULL)
+$;
 CREATE TABLE education.collectibles (
  id uuid PRIMARY KEY, owner_id uuid NOT NULL REFERENCES education.accounts,
  tier text NOT NULL CHECK (tier IN ('education-1','education-2','education-3')),
@@ -34,6 +46,9 @@ CREATE FUNCTION education.award(p_evidence uuid,p_account uuid,p_amount bigint)
 RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $$
 BEGIN
  IF p_amount IS NULL OR p_amount <= 0 THEN RAISE EXCEPTION 'invalid award'; END IF;
+ PERFORM id FROM education.accounts WHERE id=p_account FOR UPDATE;
+ PERFORM account_id FROM education.consent WHERE account_id=p_account FOR UPDATE;
+ IF NOT education.has_consent(p_account) THEN RAISE EXCEPTION 'consent required'; END IF;
  INSERT INTO education.awards(evidence_id,account_id,amount) VALUES(p_evidence,p_account,p_amount);
  UPDATE education.accounts SET xp=xp+p_amount WHERE id=p_account AND enabled;
  IF NOT FOUND THEN RAISE EXCEPTION 'account unavailable'; END IF;
@@ -59,6 +74,8 @@ BEGIN
  IF c.owner_id<>l.seller_id OR c.version<>l.item_version THEN RAISE EXCEPTION 'stale listing'; END IF;
  -- Deterministic account lock ordering prevents opposing purchases deadlocking.
  PERFORM id FROM education.accounts WHERE id IN (p_buyer,l.seller_id) ORDER BY id FOR UPDATE;
+ PERFORM account_id FROM education.consent WHERE account_id IN (p_buyer,l.seller_id) ORDER BY account_id FOR UPDATE;
+ IF NOT education.has_consent(p_buyer) OR NOT education.has_consent(l.seller_id) THEN RAISE EXCEPTION 'consent required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM education.accounts WHERE id=l.seller_id AND enabled) THEN RAISE EXCEPTION 'seller unavailable'; END IF;
  UPDATE education.accounts SET xp=xp-l.price WHERE id=p_buyer AND enabled AND xp>=l.price;
  IF NOT FOUND THEN RAISE EXCEPTION 'buyer unavailable or insufficient XP'; END IF;
