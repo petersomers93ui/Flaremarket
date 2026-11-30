@@ -38,8 +38,9 @@ jobs:
               return r.stdout.strip()
           def u(n): return '00000000-0000-0000-0000-%012d'%n
           def reset():
-              ok('TRUNCATE education.sales,education.listings,education.collectibles,education.awards,education.accounts')
+              ok('TRUNCATE education.sales,education.listings,education.collectibles,education.awards,education.consent,education.accounts')
               ok("INSERT INTO education.accounts VALUES "+','.join("('%s',true,%d)"%(u(i),100 if i<3 else 0) for i in range(1,5)))
+              ok("INSERT INTO education.consent (account_id,verified_at,expires_at,evidence_ref) SELECT id,now()-interval '1 day',now()+interval '1 day',id FROM education.accounts")
               for i in (1,2):
                   ok("INSERT INTO education.collectibles VALUES ('%s','%s','education-1',0)"%(u(10+i),u(2+i)))
                   ok("INSERT INTO education.listings VALUES ('%s','%s','%s',0,80,now()+interval '1 hour',true)"%(u(20+i),u(10+i),u(2+i)))
