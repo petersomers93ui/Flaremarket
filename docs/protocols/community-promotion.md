@@ -18,3 +18,8 @@ Test authorization, duplicate submissions, payment webhook signatures and replay
 
 ## Open decisions
 Actual pricing, margin, deposits, renewal terms, service levels, payment provider, legal jurisdictions, partner capabilities and workload benchmarks remain unapproved. This document does not change smart contracts, XP rules or existing security workflows.
+
+## Minimum cost recovery and marketplace partner directory
+Each commercial regional partnership must at minimum cover its fully loaded initial delivery costs, a documented fair allocation of company startup costs, contingency and contracted maintenance obligations. Maintain a company-wide startup recovery ledger and realistic partner-volume scenarios; avoid double recovery or treating projected sales as cash. No below-cost commercial quote without revised owner-approved policy. Annual renewal must cover ongoing costs; price and margin remain subject to validated estimates. Collect contracted initial funding before committing unfunded work.
+
+Provide each approved, contracted and payment-verified partner a dedicated listed marketplace profile with authorized name, imagery, region, collection, contributor credits, approved community information and official links where age-appropriate. Clearly distinguish paid community partnership from government endorsement or cultural authority. Show active, expired or suspended status; remove promotional privileges on expiry or revocation while preserving legitimate collectible ownership and history. No paid ranking manipulation, child-directed purchase links or sponsor access to personal data. Test authorization, payment-to-listing state transitions, impersonation, expiry, revocation, accessibility and cost-floor enforcement before launch.
