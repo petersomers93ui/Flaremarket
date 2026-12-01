@@ -387,7 +387,21 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         return buyTokenPoolBalance + investmentAmountMinusFees - endingOutcomeBalance / ONE;
     }
 
-    function withdrawFees(address account) public onlyWhenSetupComplete {
+    // Guard external share transfers as well as direct fee withdrawals.
+    // Internal mint/burn operations already run under the funding guard.
+    function transfer(address to, uint256 value) public override nonReentrant returns (bool) {
+        return super.transfer(to, value);
+    }
+
+    function transferFrom(address from, address to, uint256 value) public override nonReentrant returns (bool) {
+        return super.transferFrom(from, to, value);
+    }
+
+    function withdrawFees(address account) public nonReentrant onlyWhenSetupComplete {
+        _withdrawFees(account);
+    }
+
+    function _withdrawFees(address account) internal onlyWhenSetupComplete {
         uint256 rawAmount = feePoolWeight * balanceOf(account) / totalSupply();
         uint256 pendingAmount = rawAmount - withdrawnFees[account];
 
@@ -444,7 +458,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
 
     function _update(address from, address to, uint256 amount) internal virtual override {
         if (from != address(0)) {
-            withdrawFees(from);
+            _withdrawFees(from);
         }
 
         uint totalSupply = totalSupply();
