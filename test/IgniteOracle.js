@@ -21,7 +21,9 @@ describe("IgniteOracle", function () {
     }
 
     before(async () => {
-        await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: hre.config.networks.hardhat.forking.url } }]);
+        const fork = hre.config.networks.hardhat.forking;
+        if (!fork) throw new Error("Run with COSTON2_INTEGRATION=1");
+        await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: fork.url, ...(fork.blockNumber ? { blockNumber: fork.blockNumber } : {}) } }]);
     });
 
     beforeEach(async () => {

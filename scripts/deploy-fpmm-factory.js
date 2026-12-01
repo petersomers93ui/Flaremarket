@@ -3,7 +3,7 @@ const hre = require("hardhat");
 async function main() {
   const [signer] = await ethers.getSigners();
 
-  const ContractF = await hre.ethers.getContractFactory("FixedProductMarketMakerFactory");
+  const ContractF = await hre.ethers.getContractFactory("FlareWeatherMarketFactory");
 
   const args = []
 
@@ -15,7 +15,7 @@ async function main() {
   await contr.deployed();
 
   console.log(
-    "FixedProductMarketMakerFactory deployed to: %saddress/%s",
+    "FlareWeatherMarketFactory deployed to: %saddress/%s",
     hre.network.config.explorer,
     contr.address
   );
