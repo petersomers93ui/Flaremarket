@@ -33,7 +33,23 @@ jobs:
         if: always()
         env:
           COSTON2_INTEGRATION: '1'
-        run: npx hardhat test test/FlareContracts.js test/IgniteOracle.js
+          COSTON2_FORK_URL: ${{ secrets.COSTON2_FORK_URL || 'https://coston2-api.flare.network/ext/C/rpc' }}
+        run: |
+          node - <<'NODE'
+          (async () => {
+            const rpc = async (method, params = []) => {
+              const response = await fetch(process.env.COSTON2_FORK_URL, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({jsonrpc:'2.0',id:1,method,params}), signal: AbortSignal.timeout(30000)});
+              if (!response.ok) throw new Error('RPC HTTP failure');
+              const body = await response.json();
+              if (body.error || !body.result) throw new Error('RPC request failed');
+              return body.result;
+            };
+            if (BigInt(await rpc('eth_chainId')) !== 114n) throw new Error('Wrong RPC chain');
+            await rpc('eth_blockNumber');
+            console.log('Coston2 RPC preflight passed');
+          })().catch(() => { console.error('Coston2 RPC preflight failed; verify endpoint availability and credentials'); process.exitCode = 1; });
+          NODE
+          npx hardhat test test/FlareContracts.js test/IgniteOracle.js
   slither:
     runs-on: ubuntu-latest
     timeout-minutes: 20
