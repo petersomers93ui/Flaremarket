@@ -48,7 +48,9 @@ jobs:
             if (BigInt(await rpc('eth_chainId')) !== 114n) throw new Error('Wrong RPC chain');
             const block = '0x' + Number(process.env.COSTON2_FORK_BLOCK).toString(16);
             const registry = '0xaD67FE66660Fb8dFE9d6b1b4240d8650e30F6019';
-            await rpc('eth_getBlockByNumber', [block, false]);
+            const header = await rpc('eth_getBlockByNumber', [block, false]);
+            if (BigInt(header.number) !== BigInt(process.env.COSTON2_FORK_BLOCK)) throw new Error('Unexpected block number');
+            console.log('Coston2 fork evidence:', JSON.stringify({chainId: 114, number: Number(BigInt(header.number)), hash: header.hash, timestamp: new Date(Number(BigInt(header.timestamp)) * 1000).toISOString(), baseFeePerGas: header.baseFeePerGas ?? null, withdrawalsRoot: header.withdrawalsRoot ?? null, excessBlobGas: header.excessBlobGas ?? null}));
             await rpc('eth_getBalance', ['0x1cbd3b2770909d4e10f157cabc84c7264073c9ec', block]);
             if (await rpc('eth_getCode', [registry, block]) === '0x') throw new Error('Registry missing');
             const { ethers } = require('ethers');
