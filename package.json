@@ -15,15 +15,14 @@
     "@fvictorio/newton-raphson-method": "^1.0.5",
     "@nomiclabs/hardhat-ethers": "^2.0.2",
     "@nomiclabs/hardhat-etherscan": "^3.1.1",
-    "@nomiclabs/hardhat-waffle": "^2.0.1",
     "big.js": "^6.2.1",
     "chai": "^4.3.4",
-    "ethereum-waffle": "^3.4.0",
     "ethers": "^5.5.1",
     "hardhat": "2.26.3",
     "hardhat-abi-exporter": "^2.3.1",
     "hardhat-contract-sizer": "^2.1.1",
-    "solidity-coverage": "^0.8.14"
+    "solidity-coverage": "^0.8.14",
+    "@nomicfoundation/hardhat-chai-matchers": "1.0.6"
   },
   "dependencies": {
     "@flarenetwork/flare-periphery-contracts": "^0.1.38",
