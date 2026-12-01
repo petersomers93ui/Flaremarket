@@ -67,7 +67,14 @@ module.exports = {
       explorer: 'https://mainnet.flarescan.com/',
     },
     hardhat: {
-      ...(process.env.COSTON2_INTEGRATION === '1' ? { forking: {
+      ...(process.env.COSTON2_INTEGRATION === '1' ? {
+        // Cancun-compatible execution for the verified post-Helicon test snapshot.
+        // This is a local fork compatibility anchor, not a historical activation date.
+        hardfork: 'cancun',
+        chains: {
+          114: { hardforkHistory: { cancun: 38454400 } },
+        },
+        forking: {
         url: process.env.COSTON2_FORK_URL || 'https://coston2-api.flare.network/ext/C/rpc',
         ...(process.env.COSTON2_FORK_BLOCK ? { blockNumber: Number(process.env.COSTON2_FORK_BLOCK) } : {}),
       } } : {}),
