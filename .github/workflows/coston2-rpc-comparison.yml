@@ -1,0 +1,53 @@
+name: Coston2 RPC comparison
+on:
+  push:
+    paths:
+      - '.github/workflows/coston2-rpc-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Compare public RPCs using identical read-only requests
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, time, concurrent.futures
+          endpoints = {
+              "Flare": "https://coston2-api.flare.network/ext/C/rpc",
+              "QuickNode": "https://falling-skilled-uranium.flare-coston2.quiknode.pro/ext/bc/C/rpc"
+          }
+          def rpc(url, method, params):
+              start = time.monotonic()
+              try:
+                  req = urllib.request.Request(url, data=json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)).encode(), headers={"Content-Type":"application/json"})
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      body = json.load(response)
+                  if "result" not in body or body["result"] is None:
+                      raise ValueError(str(body.get("error", "missing result")))
+                  return body["result"], round((time.monotonic()-start)*1000), None
+              except Exception as exc:
+                  return None, round((time.monotonic()-start)*1000), str(exc)
+          def compare(name, url):
+              checks = [
+                  ("chain", "eth_chainId", []),
+                  ("head", "eth_blockNumber", []),
+                  ("historical balance", "eth_getBalance", ["0x14dc79964da2c08b23698b3d3cc7ca32193d9955","0x24ac480"]),
+                  ("historical registry", "eth_getCode", ["0xaD67FE66660Fb8dFE9d6b1b4240d8650e30F6019","0x24ac480"])
+              ]
+              ok = True
+              for label, method, params in checks:
+                  for trial in range(3):
+                      value, ms, error = rpc(url, method, params)
+                      valid = error is None and (label != "chain" or value == "0x72") and (label != "historical registry" or value != "0x")
+                      ok &= valid
+                      print(json.dumps(dict(provider=name, check=label, trial=trial+1, ms=ms, passed=valid, detail=error or (value if label != "historical registry" else "code present"))), flush=True)
+              return ok
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+              results = list(pool.map(lambda item: compare(*item), endpoints.items()))
+          print(dict(zip(endpoints, results)))
+          if not any(results):
+              raise SystemExit("Neither endpoint passed all probes")
+          PY
