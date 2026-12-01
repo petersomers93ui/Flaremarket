@@ -1,7 +1,8 @@
 require('hardhat-abi-exporter');
 require('hardhat-contract-sizer');
 require('solidity-coverage');
-require('@nomiclabs/hardhat-waffle');
+require('@nomiclabs/hardhat-ethers');
+require('@nomicfoundation/hardhat-chai-matchers');
 require('@nomiclabs/hardhat-etherscan');
 
 const {
