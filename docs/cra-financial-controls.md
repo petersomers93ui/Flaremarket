@@ -1,0 +1,15 @@
+# Financial controls — All fair. All the time.
+Status: approved design direction; implementation and professional compliance review pending. Reviewed official guidance 2026-12-01.
+
+## Recordkeeping
+Maintain separate business/product ledgers, daily gross fee revenue and expenses, original supporting receipts, transaction identifiers, UTC timestamps, crypto units/type, wallet addresses, counterparty, purpose, CAD fair market value and valuation evidence, annual opening balances and cost and closing balances. Preserve trade and transfer exports. Keep readable secure records in Canada unless CRA authorizes otherwise; generally retain at least six years after the last relevant tax year, longer where required. Never store private keys or children's personal data in public repositories. Keep GST/HST invoices, return workpapers, payroll hours, CPP/EI/tax deductions, TD1 and slips in restricted systems.
+## Treasury
+Reconcile 100% of fees by region; segregate customer collateral, restricted sponsorship, tax and payroll liabilities, committed prizes and company funds. Pay or provision fully loaded operations, education staffing, security and maintenance before discretionary funding. Transfers into reserves are not automatically deductible expenses. Global promotions use only unrestricted liquid surplus and approved budgets; no automatic spending. At 100% target, discretionary commitments may reduce the qualifying vault to no less than 57.5% of target; rearm only on reaching target again after a release cycle closes. Include outstanding commitments and liquidity in the floor check; never treat illiquid yield positions as cash. Suspend on shortfalls, valuation uncertainty, or unreconciled balances. Adopt no unvalidated tax or fee rates.
+## Release gates
+CPA review of entity structure, taxable income, GST/HST supply classification, payroll, promotional prizes, crypto cost basis and reporting; legal review of gaming authorization, FINTRAC applicability and privacy. Children use noncash educational XP only, no wagering linkage. Independent security and accounting signoff before real-money launch. Annual review includes both products' usage and fully loaded costs, tax provisions, fee allocations, cash, profit, vault and prize commitments without double counting. Regional promotion criteria published in advance; no retrospective changes.
+## Official references
+- https://www.canada.ca/en/revenue-agency/programs/about-canada-revenue-agency-cra/compliance/cryptocurrency-guide/books-records-crypto.html
+- https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/business-records.html
+- https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/15-1/general-requirements-books-records.html
+- https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/keeping-records/gst-hst-payroll-records.html
+- https://www.canada.ca/en/revenue-agency/programs/about-canada-revenue-agency-cra/compliance/cryptocurrency-guide/gst-hst-crypto-transactions.html
