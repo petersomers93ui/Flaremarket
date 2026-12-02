@@ -5,7 +5,6 @@ secrets.json
 
 # Node.js
 node_modules
-package-lock.json
 
 #Hardhat files
 bin
@@ -18,3 +17,8 @@ coverage.json
 #Solidity
 soljson*
 .tmp*
+
+# Local environment credentials
+.env
+.env.*
+!.env.example

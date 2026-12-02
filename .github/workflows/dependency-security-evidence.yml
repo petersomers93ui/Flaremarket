@@ -1,0 +1,55 @@
+name: Dependency security evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [security/housekeeping-dec02]
+    paths:
+      - '.github/workflows/dependency-security-evidence.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-security-evidence.yml'
+      - 'package.json'
+      - 'package-lock.json'
+permissions:
+  contents: read
+concurrency:
+  group: dependency-security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Record tooling and resolve candidate without scripts
+        run: |
+          mkdir -p security-evidence
+          node --version > security-evidence/tooling.txt
+          npm --version >> security-evidence/tooling.txt
+          npm install --package-lock-only --ignore-scripts
+          cp package-lock.json security-evidence/
+          npm ci --ignore-scripts
+      - name: Capture advisory details and dependency paths
+        if: always()
+        run: |
+          mkdir -p security-evidence
+          set +e
+          npm audit --json > security-evidence/audit-all.json
+          echo $? > security-evidence/audit-all.exit
+          npm audit --omit=dev --json > security-evidence/audit-runtime.json
+          echo $? > security-evidence/audit-runtime.exit
+          npm ls --all --json > security-evidence/dependency-tree.json
+          echo $? > security-evidence/dependency-tree.exit
+          node -e 'for (const p of ["audit-all", "audit-runtime"]) { const a = require("./security-evidence/"+p+".json"); if (a.error || !a.metadata || !a.vulnerabilities) process.exit(1); console.log(p, a.metadata.vulnerabilities); }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-security-evidence
+          path: security-evidence/
+          retention-days: 14
