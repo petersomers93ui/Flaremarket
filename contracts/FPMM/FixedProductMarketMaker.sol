@@ -21,6 +21,8 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     using CeilDiv for uint;
     using SafeERC20 for IERC20;
 
+    error InvalidTreasury();
+
     uint constant ONE = 10**18;
 
     ConditionalTokens public conditionalTokens;
@@ -89,6 +91,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     ) external initializer {
         require(address(conditionalTokens) == address(0), "already initialized");
         require(_treasuryPercent <= 10000, "treasury percent must be <= 10000");
+        if (_treasuryPercent != 0 && _treasury == address(0)) revert InvalidTreasury();
         require(_fee < ONE, "fee must be less than or equal to ONE");
         require(_buySellCapPercent > 0, "buy/sell cap percent must be greater than 0");
         __ERC20_init(NAME, SYMBOL); // initialize ERC20 properly
