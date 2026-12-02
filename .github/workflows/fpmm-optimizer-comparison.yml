@@ -1,0 +1,35 @@
+name: FPMM optimizer comparison
+on:
+  push:
+    branches: [research/fpmm-bytecode-dec2]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs: [200, 100, 50, 10, 1]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
+          npm ci
+          sha256sum package-lock.json
+      - name: Set experimental optimizer runs
+        env:
+          OPT_RUNS: ${{ matrix.runs }}
+        run: |
+          node -e 'const fs=require("fs");const p="hardhat.config.js";const s=fs.readFileSync(p,"utf8");if(!s.includes("runs: 200,"))throw Error("baseline mismatch");fs.writeFileSync(p,s.replace("runs: 200,","runs: "+process.env.OPT_RUNS+","));'
+      - run: npx hardhat compile --force
+      - name: Measure exact bytecode
+        env:
+          OPT_RUNS: ${{ matrix.runs }}
+        run: |
+          node -e 'const a=require("./artifacts/contracts/FPMM/FixedProductMarketMaker.sol/FixedProductMarketMaker.json");const runtime=(a.deployedBytecode.length-2)/2;const init=(a.bytecode.length-2)/2;console.log(JSON.stringify({runs:Number(process.env.OPT_RUNS),runtime,init,spare:24576-runtime}));if(runtime>24576)process.exitCode=1;'
+      - run: npx hardhat test --no-compile test/FPMM-SlitherGuardRegression.js test/FPMM-AddressValidation.js test/FPMM-BytecodeSize.js

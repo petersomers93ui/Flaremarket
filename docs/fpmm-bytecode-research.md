@@ -1,0 +1,4 @@
+# FPMM bytecode research
+Baseline ca565fddb3902f8f638fb41f1ca00cddbacb4a76: 24538 runtime bytes, 38 spare, 10 targeted tests passed.
+Static inspection: _recordCollectionIDsForAllConditions appears only in its definition and recursive self-call within FPMM. Check inherited usage before removal; optimizer may already eliminate it. Numerous require strings are candidates for custom errors, subject to revert-interface compatibility. Preserve exact collateral checks, rounding, guards, permissions and storage.
+Matrix varies only optimizer runs in ephemeral CI checkout: 200,100,50,10,1. No production configuration changes. Record runtime and creation bytecode and targeted tests. Gas benchmarking and full regression required before selection. Compare lockfile hashes across jobs before treating comparisons as reproducible.
