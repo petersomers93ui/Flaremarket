@@ -10,10 +10,11 @@ contract AdversarialCollateral is ERC20 {
     bytes public payload;
     bool public attempted;
     bool public succeeded;
+    bytes public callbackResult;
     constructor() ERC20("Adversarial test", "AT") {}
     function mint(address to, uint256 amount) external { _mint(to, amount); }
     function configure(bool short_, address blocked_) external { shortTransfer = short_; blockedSender = blocked_; }
-    function arm(address from, address to, bytes calldata data) external { trigger = from; target = to; payload = data; attempted = false; succeeded = false; }
+    function arm(address from, address to, bytes calldata data) external { trigger = from; target = to; payload = data; attempted = false; succeeded = false; delete callbackResult; }
     function _update(address from, address to, uint256 amount) internal override {
         require(from == address(0) || from != blockedSender, "blocked transfer");
         if (shortTransfer && from != address(0) && to != address(0) && amount > 0) {
@@ -22,7 +23,7 @@ contract AdversarialCollateral is ERC20 {
         } else { super._update(from, to, amount); }
         if (target != address(0) && from == trigger) {
             address t = target; target = address(0); attempted = true;
-            (succeeded,) = t.call(payload);
+            (succeeded, callbackResult) = t.call(payload);
         }
     }
 }
