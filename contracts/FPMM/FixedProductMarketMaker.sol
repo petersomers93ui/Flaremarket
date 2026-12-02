@@ -246,6 +246,13 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         }
     }
 
+    function _receiveExactCollateral(uint256 amount) internal {
+        uint256 balanceBefore = collateralToken.balanceOf(address(this));
+        collateralToken.safeTransferFrom(msg.sender, address(this), amount);
+        uint256 balanceAfter = collateralToken.balanceOf(address(this));
+        require(balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount, "incorrect collateral received");
+    }
+
     function addFunding(uint addedFunds, uint[] calldata distributionHint) external nonReentrant onlyWhenSetupComplete {
         require(addedFunds > 0, "funding must be non-zero");
 
@@ -286,7 +293,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             mintAmount = addedFunds;
         }
 
-        collateralToken.safeTransferFrom(msg.sender, address(this), addedFunds);
+        _receiveExactCollateral(addedFunds);
         collateralToken.forceApprove(address(conditionalTokens), addedFunds);
         splitPositionThroughAllConditions(addedFunds);
 
@@ -335,7 +342,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         uint outcomeTokensToBuy = calcBuyAmount(investmentAmount, outcomeIndex);
         require(outcomeTokensToBuy >= minOutcomeTokensToBuy, "minimum buy amount not reached");
 
-        collateralToken.safeTransferFrom(msg.sender, address(this), investmentAmount);
+        _receiveExactCollateral(investmentAmount);
         uint feeAmount = (investmentAmount * fee) / ONE;
         feePoolWeight += feeAmount;
         uint investmentAmountMinusFees = investmentAmount - feeAmount;
