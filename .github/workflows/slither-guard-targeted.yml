@@ -6,6 +6,9 @@ on:
       - 'contracts/**'
       - 'test/FPMM-SlitherGuardRegression.js'
       - 'test/FPMM-AddressValidation.js'
+      - 'test/FPMM-BytecodeSize.js'
+      - 'hardhat.config.js'
+      - 'package*.json'
       - '.github/workflows/slither-guard-targeted.yml'
 permissions:
   contents: read
@@ -21,4 +24,4 @@ jobs:
       - run: |
           if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
           npm ci
-      - run: npx hardhat test test/FPMM-SlitherGuardRegression.js test/FPMM-AddressValidation.js
+      - run: npx hardhat test test/FPMM-SlitherGuardRegression.js test/FPMM-AddressValidation.js test/FPMM-BytecodeSize.js

@@ -16,19 +16,19 @@ describe("Market initialization address validation", function () {
     const args = [ct.address, token.address, [condition], ethers.utils.parseEther("0.01"), 100, treasury.address, 100, end, 10, owner.address];
     return { owner, treasury, eoa, zero, ct, market, args };
   }
-  for (const [label, index, replacement] of [
-    ["zero creator", 9, "zero"],
-    ["zero treasury with fees enabled", 5, "zero"],
-    ["zero collateral", 1, "zero"],
-    ["EOA collateral", 1, "eoa"],
-    ["zero conditional tokens", 0, "zero"],
-    ["EOA conditional tokens", 0, "eoa"]
+  for (const [label, index, replacement, error] of [
+    ["zero creator", 9, "zero", "InvalidCreator"],
+    ["zero treasury with fees enabled", 5, "zero", "InvalidTreasury"],
+    ["zero collateral", 1, "zero", "InvalidCollateralContract"],
+    ["EOA collateral", 1, "eoa", "InvalidCollateralContract"],
+    ["zero conditional tokens", 0, "zero", "InvalidConditionalTokensContract"],
+    ["EOA conditional tokens", 0, "eoa", "InvalidConditionalTokensContract"]
   ]) {
     it("rejects " + label + " and permits a valid retry", async function () {
       const f = await fixture();
       const invalid = [...f.args];
       invalid[index] = replacement === "zero" ? f.zero : f.eoa.address;
-      await expect(f.market.initializeBase(...invalid)).to.be.reverted;
+      await expect(f.market.initializeBase(...invalid)).to.be.revertedWithCustomError(f.market, error);
       await f.market.initializeBase(...f.args);
       expect(await f.market.creator()).to.equal(f.owner.address);
     });
