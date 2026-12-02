@@ -26,7 +26,17 @@ describe("IgniteOracle", function () {
         await hre.network.provider.send("hardhat_reset", [{ forking: { jsonRpcUrl: fork.url, ...(fork.blockNumber ? { blockNumber: fork.blockNumber } : {}) } }]);
     });
 
+    let fixtureSnapshot;
     beforeEach(async () => {
+        if (fixtureSnapshot !== undefined) {
+            console.log("ORACLE_FIXTURE RESTORE START", Date.now());
+            const restored = await ethers.provider.send("evm_revert", [fixtureSnapshot]);
+            expect(restored).to.equal(true);
+            fixtureSnapshot = await ethers.provider.send("evm_snapshot", []);
+            curDate = (await ethers.provider.getBlock('latest')).timestamp;
+            console.log("ORACLE_FIXTURE RESTORE END", Date.now());
+            return;
+        }
         console.log("ORACLE_SETUP 1 START ethers.getSigners", Date.now());
         [owner, voter1, voter2, voter3, noRoleVoter] = await ethers.getSigners();
         console.log("ORACLE_SETUP 1 END", Date.now());
@@ -78,6 +88,7 @@ describe("IgniteOracle", function () {
         const latestBlock = await ethers.provider.getBlock('latest');
         console.log("ORACLE_SETUP 13 END", Date.now());
         curDate = latestBlock.timestamp;
+        fixtureSnapshot = await ethers.provider.send("evm_snapshot", []);
     });
 
     describe('Oracle Flows', async () => {
