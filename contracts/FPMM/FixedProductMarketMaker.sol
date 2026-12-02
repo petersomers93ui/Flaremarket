@@ -26,6 +26,34 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     error InvalidCollateralContract();
     error InvalidConditionalTokensContract();
 
+    error SetupIncomplete();
+    error NotCreator();
+    error AlreadyInitialized();
+    error InvalidTreasuryPercent();
+    error InvalidFee();
+    error InvalidTradeCap();
+    error AlreadyFinalized();
+    error SetupAlreadyStarted();
+    error NoConditions();
+    error SetupNotStarted();
+    error SetupAlreadyFinalized();
+    error InvalidCollateralRecipient();
+    error IncorrectCollateralSent();
+    error IncorrectCollateralDelivered();
+    error IncorrectCollateralReceived();
+    error ZeroFunding();
+    error DistributionHintNotAllowed();
+    error InvalidHintLength();
+    error InvalidDistribution();
+    error ConditionUnresolved();
+    error TradingNotAllowed();
+    error BuyCapExceeded();
+    error MinimumBuyNotReached();
+    error SellCapExceeded();
+    error MaximumSellExceeded();
+    error InvalidOutcomeIndex();
+    error ZeroOutcomeBalance();
+
     uint constant ONE = 10**18;
 
     ConditionalTokens public conditionalTokens;
@@ -71,12 +99,12 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     string public constant SYMBOL = "FPMM";
 
     modifier onlyWhenSetupComplete() {
-        require(isSetupComplete, "Setup not complete");
+        if (!(isSetupComplete)) revert SetupIncomplete();
         _;
     }
 
     modifier onlyCreator() {
-        require(msg.sender == creator, "not creator");
+        if (!(msg.sender == creator)) revert NotCreator();
         _;
     }
 
@@ -92,14 +120,14 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         uint _buySellCapPercent,
         address _creator
     ) external initializer {
-        require(address(conditionalTokens) == address(0), "already initialized");
+        if (!(address(conditionalTokens) == address(0))) revert AlreadyInitialized();
         if (_creator == address(0)) revert InvalidCreator();
         if (_treasuryPercent != 0 && _treasury == address(0)) revert InvalidTreasury();
         if (address(_collateralToken).code.length == 0) revert InvalidCollateralContract();
         if (address(_conditionalTokens).code.length == 0) revert InvalidConditionalTokensContract();
-        require(_treasuryPercent <= 10000, "treasury percent must be <= 10000");
-        require(_fee < ONE, "fee must be less than or equal to ONE");
-        require(_buySellCapPercent > 0, "buy/sell cap percent must be greater than 0");
+        if (!(_treasuryPercent <= 10000)) revert InvalidTreasuryPercent();
+        if (!(_fee < ONE)) revert InvalidFee();
+        if (!(_buySellCapPercent > 0)) revert InvalidTradeCap();
         __ERC20_init(NAME, SYMBOL); // initialize ERC20 properly
         conditionalTokens = _conditionalTokens;
         collateralToken = _collateralToken;
@@ -119,9 +147,9 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     }
 
     function finalizeSetup() external onlyCreator {
-        require(!isSetupComplete, "Already finalized");
-        require(!isSetupStarted, "Setup already started");
-        require(conditionIds.length > 0, "No conditions added");
+        if (!(!isSetupComplete)) revert AlreadyFinalized();
+        if (!(!isSetupStarted)) revert SetupAlreadyStarted();
+        if (!(conditionIds.length > 0)) revert NoConditions();
 
         collectionIds = new bytes32[][](conditionIds.length);
 
@@ -139,8 +167,8 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     }
 
     function stepFinalizeSetup(uint steps) external onlyCreator {
-        require(isSetupStarted, "Setup not started");
-        require(!isSetupComplete, "Setup already finalized");
+        if (!(isSetupStarted)) revert SetupNotStarted();
+        if (!(!isSetupComplete)) revert SetupAlreadyFinalized();
 
         _processSetupSteps(steps);
     }
@@ -257,32 +285,32 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
 
     function _sendExactCollateral(address recipient, uint256 amount) internal {
         if (amount == 0) return;
-        require(recipient != address(this), "invalid collateral recipient");
+        if (!(recipient != address(this))) revert InvalidCollateralRecipient();
         uint256 senderBefore = collateralToken.balanceOf(address(this));
         uint256 recipientBefore = collateralToken.balanceOf(recipient);
         collateralToken.safeTransfer(recipient, amount);
         uint256 senderAfter = collateralToken.balanceOf(address(this));
         uint256 recipientAfter = collateralToken.balanceOf(recipient);
-        require(senderBefore >= senderAfter && senderBefore - senderAfter == amount, "incorrect collateral sent");
-        require(recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount, "incorrect collateral delivered");
+        if (!(senderBefore >= senderAfter && senderBefore - senderAfter == amount)) revert IncorrectCollateralSent();
+        if (!(recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount)) revert IncorrectCollateralDelivered();
     }
 
     function _receiveExactCollateral(uint256 amount) internal {
         uint256 balanceBefore = collateralToken.balanceOf(address(this));
         collateralToken.safeTransferFrom(msg.sender, address(this), amount);
         uint256 balanceAfter = collateralToken.balanceOf(address(this));
-        require(balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount, "incorrect collateral received");
+        if (!(balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount)) revert IncorrectCollateralReceived();
     }
 
     function addFunding(uint addedFunds, uint[] calldata distributionHint) external nonReentrant onlyWhenSetupComplete {
-        require(addedFunds > 0, "funding must be non-zero");
+        if (!(addedFunds > 0)) revert ZeroFunding();
 
         uint[] memory sendBackAmounts = new uint[](positionIds.length);
         uint poolShareSupply = totalSupply();
         uint mintAmount;
 
         if(poolShareSupply > 0) {
-            require(distributionHint.length == 0, "cannot use distribution hint after initial funding");
+            if (!(distributionHint.length == 0)) revert DistributionHintNotAllowed();
             uint[] memory poolBalances = getPoolBalances();
             uint poolWeight = 0;
 
@@ -298,7 +326,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             mintAmount = (addedFunds * poolShareSupply) / poolWeight;
         } else {
             if(distributionHint.length > 0) {
-                require(distributionHint.length == positionIds.length, "hint length off");
+                if (!(distributionHint.length == positionIds.length)) revert InvalidHintLength();
                 uint maxHint = 0;
                 for(uint i = 0; i < distributionHint.length; i++) {
                     if(maxHint < distributionHint[i]) maxHint = distributionHint[i];
@@ -306,7 +334,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
 
                 for(uint i = 0; i < distributionHint.length; i++) {
                     uint remaining = (addedFunds * distributionHint[i]) / maxHint;
-                    require(remaining > 0, "must hint a valid distribution");
+                    if (!(remaining > 0)) revert InvalidDistribution();
                     sendBackAmounts[i] = addedFunds - remaining;
                 }
             }
@@ -333,7 +361,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
 
     function removeFunding(uint sharesToBurn) external nonReentrant onlyWhenSetupComplete {
         for(uint i = 0; i < conditionIds.length; i++) {
-            require(conditionalTokens.payoutDenominator(conditionIds[i]) > 0, "cannot remove funding before condition is resolved");
+            if (!(conditionalTokens.payoutDenominator(conditionIds[i]) > 0)) revert ConditionUnresolved();
         }
 
         uint[] memory poolBalances = getPoolBalances();
@@ -357,11 +385,11 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     }
 
     function buy(uint investmentAmount, uint outcomeIndex, uint minOutcomeTokensToBuy) external nonReentrant onlyWhenSetupComplete {
-        require(canTrade(), "trading not allowed");
-        require((investmentAmount * 100) / currentLiquidity <= buySellCapPercent, "amount exceeds buy cap");
+        if (!(canTrade())) revert TradingNotAllowed();
+        if (!((investmentAmount * 100) / currentLiquidity <= buySellCapPercent)) revert BuyCapExceeded();
 
         uint outcomeTokensToBuy = calcBuyAmount(investmentAmount, outcomeIndex);
-        require(outcomeTokensToBuy >= minOutcomeTokensToBuy, "minimum buy amount not reached");
+        if (!(outcomeTokensToBuy >= minOutcomeTokensToBuy)) revert MinimumBuyNotReached();
 
         _receiveExactCollateral(investmentAmount);
         uint feeAmount = (investmentAmount * fee) / ONE;
@@ -377,11 +405,11 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     }
 
     function sell(uint returnAmount, uint outcomeIndex, uint maxOutcomeTokensToSell) external nonReentrant onlyWhenSetupComplete {
-        require(canTrade(), "trading not allowed");
-        require((returnAmount * 100) / currentLiquidity <= buySellCapPercent, "amount exceeds sell cap");
+        if (!(canTrade())) revert TradingNotAllowed();
+        if (!((returnAmount * 100) / currentLiquidity <= buySellCapPercent)) revert SellCapExceeded();
 
         uint outcomeTokensToSell = calcSellAmount(returnAmount, outcomeIndex);
-        require(outcomeTokensToSell <= maxOutcomeTokensToSell, "maximum sell amount exceeded");
+        if (!(outcomeTokensToSell <= maxOutcomeTokensToSell)) revert MaximumSellExceeded();
 
         conditionalTokens.safeTransferFrom(msg.sender, address(this), positionIds[outcomeIndex], outcomeTokensToSell, "");
         uint feeAmount = (returnAmount * fee) / (ONE - fee);
@@ -395,7 +423,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     }
 
     function calcBuyAmount(uint investmentAmount, uint outcomeIndex) public view returns (uint) {
-        require(outcomeIndex < positionIds.length, "invalid outcome index");
+        if (!(outcomeIndex < positionIds.length)) revert InvalidOutcomeIndex();
 
         uint[] memory poolBalances = getPoolBalances();
         uint investmentAmountMinusFees = investmentAmount - (investmentAmount * fee) / ONE;
@@ -409,7 +437,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             }
         }
 
-        require(endingOutcomeBalance > 0, "must have non-zero balances");
+        if (!(endingOutcomeBalance > 0)) revert ZeroOutcomeBalance();
         return buyTokenPoolBalance + investmentAmountMinusFees - endingOutcomeBalance / ONE;
     }
 
@@ -456,7 +484,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     }
 
     function calcSellAmount(uint returnAmount, uint outcomeIndex) public view returns (uint) {
-        require(outcomeIndex < positionIds.length, "invalid outcome index");
+        if (!(outcomeIndex < positionIds.length)) revert InvalidOutcomeIndex();
 
         uint[] memory poolBalances = getPoolBalances();
         uint returnAmountPlusFees = returnAmount * ONE / (ONE - fee);
@@ -470,7 +498,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             }
         }
 
-        require(endingOutcomeBalance > 0, "must have non-zero balances");
+        if (!(endingOutcomeBalance > 0)) revert ZeroOutcomeBalance();
         return returnAmountPlusFees + endingOutcomeBalance / ONE - sellTokenPoolBalance;
     }
 

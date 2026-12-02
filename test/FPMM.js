@@ -327,7 +327,7 @@ describe('FixedProductMarketMaker', function() {
     it('can be defunded', async function() {
         await expect(
             fixedProductMarketMaker.connect(investor1).removeFunding(burnedShares1)
-        ).to.be.revertedWith('cannot remove funding before condition is resolved');
+        ).to.be.revertedWithCustomError(fixedProductMarketMaker, "ConditionUnresolved");
 
         // Resolve condition
         await conditionalTokens.connect(oracle).reportPayouts(questionId, [1,0,0]);

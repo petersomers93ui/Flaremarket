@@ -1,0 +1,34 @@
+name: FPMM candidate financial regression
+on:
+  push:
+    branches: [research/fpmm-candidate-dec2]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
+          npm ci
+          sha256sum package-lock.json
+      - name: Restore control source for baseline
+        if: matrix.version == 'baseline'
+        run: |
+          git fetch --depth=1 origin ca565fddb3902f8f638fb41f1ca00cddbacb4a76
+          git checkout ca565fddb3902f8f638fb41f1ca00cddbacb4a76 -- contracts/FPMM/FixedProductMarketMaker.sol test/FPMM.js
+      - run: npx hardhat compile --force
+      - run: npx hardhat test --no-compile
+      - name: Measure bytecode
+        if: always()
+        run: |
+          node -e 'const a=require("./artifacts/contracts/FPMM/FixedProductMarketMaker.sol/FixedProductMarketMaker.json");const n=(a.deployedBytecode.length-2)/2;console.log("RUNTIME="+n+" SPARE="+(24576-n));if(n>24576)process.exitCode=1;'
