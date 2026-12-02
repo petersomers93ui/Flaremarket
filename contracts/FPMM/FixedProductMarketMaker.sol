@@ -246,6 +246,18 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         }
     }
 
+    function _sendExactCollateral(address recipient, uint256 amount) internal {
+        if (amount == 0) return;
+        require(recipient != address(this), "invalid collateral recipient");
+        uint256 senderBefore = collateralToken.balanceOf(address(this));
+        uint256 recipientBefore = collateralToken.balanceOf(recipient);
+        collateralToken.safeTransfer(recipient, amount);
+        uint256 senderAfter = collateralToken.balanceOf(address(this));
+        uint256 recipientAfter = collateralToken.balanceOf(recipient);
+        require(senderBefore >= senderAfter && senderBefore - senderAfter == amount, "incorrect collateral sent");
+        require(recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount, "incorrect collateral delivered");
+    }
+
     function _receiveExactCollateral(uint256 amount) internal {
         uint256 balanceBefore = collateralToken.balanceOf(address(this));
         collateralToken.safeTransferFrom(msg.sender, address(this), amount);
@@ -369,7 +381,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         uint returnAmountPlusFees = returnAmount + feeAmount;
 
         mergePositionsThroughAllConditions(returnAmountPlusFees);
-        collateralToken.safeTransfer(msg.sender, returnAmount);
+        _sendExactCollateral(msg.sender, returnAmount);
 
         currentLiquidity -= returnAmount;
         emit FPMMSell(msg.sender, returnAmount, feeAmount, outcomeIndex, outcomeTokensToSell);
@@ -417,10 +429,10 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             totalWithdrawnFees += pendingAmount;
 
             uint256 treasuryAmount = pendingAmount * treasuryPercent / percentUL;
-            collateralToken.safeTransfer(treasury, treasuryAmount);
+            _sendExactCollateral(treasury, treasuryAmount);
 
             uint256 userAmount = pendingAmount - treasuryAmount;
-            collateralToken.safeTransfer(account, userAmount);
+            _sendExactCollateral(account, userAmount);
         }
     }
 
