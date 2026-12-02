@@ -2,6 +2,7 @@
 
 pragma solidity ^0.8.26;
 
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {ContractRegistry} from "@flarenetwork/flare-periphery-contracts/flare/ContractRegistry.sol";
 import {IWeb2Json} from "@flarenetwork/flare-periphery-contracts/flare/IWeb2Json.sol";
@@ -13,7 +14,7 @@ interface IConditionalTokens {
     function reportPayouts(bytes32 questionId, uint[] calldata payouts) external;
 }
 
-contract IgniteOracle is AccessControl {
+contract IgniteOracle is AccessControl, ReentrancyGuard {
     /**
     * @dev Emitted when a resolution vote is cast. 
     * @param voter Voter's address.
@@ -115,7 +116,7 @@ contract IgniteOracle is AccessControl {
         uint256 endTime,
         uint256 resolutionTime,
         bool automatic
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    ) external nonReentrant onlyRole(DEFAULT_ADMIN_ROLE) {
 
         require(question[questionId].status == Status.INVALID, "Question already initialized");
         require(outcomeSlotCount >= 2, "outcomeSlotCount < 2");
@@ -177,7 +178,7 @@ contract IgniteOracle is AccessControl {
         bytes32 questionId, 
         IWeb2Json.Proof[] calldata proofs,
         bool finalize
-    ) external {
+    ) external nonReentrant {
         Question storage qData = question[questionId];
 
         require(qData.status == Status.ACTIVE, "Cannot finalize, status != ACTIVE");
@@ -261,7 +262,7 @@ contract IgniteOracle is AccessControl {
     function vote(
         bytes32 questionId, 
         uint256 outcomeIdx
-    ) external onlyRole(VOTER_ROLE) {
+    ) external nonReentrant onlyRole(VOTER_ROLE) {
         Question storage qData = question[questionId];
 
         require(qData.status == Status.VOTING, "Cannot vote, status != VOTING");
@@ -362,7 +363,7 @@ contract IgniteOracle is AccessControl {
      *
      * @param questionId Question ID.
      */
-    function forceVoting(bytes32 questionId) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function forceVoting(bytes32 questionId) external nonReentrant onlyRole(DEFAULT_ADMIN_ROLE) {
         Question storage qData = question[questionId];
 
         require(qData.status == Status.ACTIVE, "Cannot force voting, status != ACTIVE");
@@ -378,7 +379,7 @@ contract IgniteOracle is AccessControl {
      * @dev Updates the minimum required API sources.
      * @param _minApiSources New minimum API sources value.
      */
-    function setMinApiSources(uint256 _minApiSources) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setMinApiSources(uint256 _minApiSources) external nonReentrant onlyRole(DEFAULT_ADMIN_ROLE) {
         require(_minApiSources > 0, "minApiSources must be greater than 0");
         minApiSources = _minApiSources;
     }
@@ -387,7 +388,7 @@ contract IgniteOracle is AccessControl {
      * @dev Updates the minimum required votes.
      * @param _minVotes New minimum votes value.
      */
-    function setMinVotes(uint256 _minVotes) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setMinVotes(uint256 _minVotes) external nonReentrant onlyRole(DEFAULT_ADMIN_ROLE) {
         require(_minVotes > 0, "minVotes must be greater than 0");
         minVotes = _minVotes;
     }
