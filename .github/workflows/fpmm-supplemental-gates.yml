@@ -1,0 +1,87 @@
+name: FPMM candidate supplemental security gates
+on:
+  push:
+    branches: [research/fpmm-gates-dec2]
+permissions:
+  contents: read
+jobs:
+  gas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
+          npm ci
+          sha256sum package-lock.json
+      - if: matrix.version == 'baseline'
+        run: |
+          git fetch --depth=1 origin ca565fddb3902f8f638fb41f1ca00cddbacb4a76
+          git checkout ca565fddb3902f8f638fb41f1ca00cddbacb4a76 -- contracts/FPMM/FixedProductMarketMaker.sol
+      - run: npx hardhat run scripts/fpmm-gas-benchmark.cjs
+  slither:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only
+          fi
+          npm ci
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dependency-lock-${{ github.job }}
+          path: package-lock.json
+      - run: npm run build
+      - run: pip install slither-analyzer==0.11.6
+      - run: slither . --compile-force-framework hardhat --json slither-report.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: slither-report
+          path: slither-report.json
+  foundry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require Foundry configuration
+        run: test -f foundry.toml || { echo "::error::Foundry configuration missing"; exit 1; }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test --fuzz-runs 10000 -vv
+  echidna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require Echidna configuration and harness
+        run: |
+          test -f echidna.yaml || { echo "::error::Echidna configuration missing"; exit 1; }
+          test -f test/echidna/EchidnaHarness.sol || { echo "::error::Echidna harness missing"; exit 1; }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Run Echidna
+        run: docker run --rm -v "$PWD:/src" -w /src ghcr.io/crytic/echidna/echidna:latest bash -c 'solc-select install 0.8.26 && solc-select use 0.8.26 && echidna test/echidna/EchidnaHarness.sol --contract EchidnaHarness --config echidna.yaml --test-limit 100000'
+      - name: Run vault invariants
+        run: docker run --rm -v "$PWD:/src" -w /src ghcr.io/crytic/echidna/echidna:latest bash -c 'solc-select install 0.8.26 && solc-select use 0.8.26 && echidna test/echidna/VaultHarness.sol --contract VaultHarness --config echidna.yaml --test-limit 100000'
