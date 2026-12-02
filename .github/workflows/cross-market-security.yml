@@ -1,0 +1,21 @@
+name: Cross-market callback security
+on:
+  push:
+    branches: [research/cross-market-security-dec2]
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
+          npm ci
+      - run: npx hardhat compile --force
+      - run: npx hardhat test --no-compile test/FPMM-CrossMarketCallbackSecurity.js test/FPMM-SlitherGuardRegression.js
+      - run: node -e 'const a=require("./artifacts/contracts/FPMM/FixedProductMarketMaker.sol/FixedProductMarketMaker.json");const n=(a.deployedBytecode.length-2)/2;console.log("RUNTIME="+n+" SPARE="+(24576-n));if(n!==23115)process.exitCode=1;'
