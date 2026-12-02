@@ -1,0 +1,40 @@
+name: FPMM source optimization comparison
+on:
+  push:
+    branches: [research/fpmm-source-dec2]
+    paths: ['.github/workflows/fpmm-source-comparison.yml', 'scripts/fpmm-source-experiment.cjs']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [control, errors, redundant, combined]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
+          npm ci
+          sha256sum package-lock.json
+      - name: Apply isolated experiment
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          if [ "$MODE" = redundant ] || [ "$MODE" = combined ]; then
+            git grep -n _recordCollectionIDsForAllConditions -- contracts
+            test "$(git grep -l _recordCollectionIDsForAllConditions -- contracts | wc -l)" -eq 1
+          fi
+          node scripts/fpmm-source-experiment.cjs "$MODE"
+      - run: npx hardhat compile --force
+      - name: Measure bytecode
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          node -e 'const a=require("./artifacts/contracts/FPMM/FixedProductMarketMaker.sol/FixedProductMarketMaker.json");const runtime=(a.deployedBytecode.length-2)/2;console.log(JSON.stringify({mode:process.env.MODE,runtime,init:(a.bytecode.length-2)/2,spare:24576-runtime}));if(runtime>24576)process.exitCode=1;'
+      - run: npx hardhat test --no-compile test/FPMM-SlitherGuardRegression.js test/FPMM-AddressValidation.js test/FPMM-BytecodeSize.js
