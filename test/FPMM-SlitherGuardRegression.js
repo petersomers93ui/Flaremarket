@@ -27,13 +27,15 @@ describe("Slither reentrancy guard regression", function () {
     await m.connect(trader).buy(stake, 0, 0);
     expect(await m.feesWithdrawableBy(lp.address)).to.be.gt(0);
     // Permissionless withdrawal is valid even when called by the collateral contract.
-    await m.callStatic.withdrawFees(lp.address, { from: owner.address });
+    await m.callStatic.withdrawFees(lp.address);
+    await ethers.provider.call({from: token.address, to: addr, data: m.interface.encodeFunctionData('withdrawFees', [lp.address])}).then(result => expect(result).to.equal('0x'));
     const payload = m.interface.encodeFunctionData("withdrawFees", [lp.address]);
     await token.arm(trader.address, addr, payload);
     const before = await token.balanceOf(lp.address);
     await m.connect(trader).buy(stake, 0, 0);
     expect(await token.attempted()).to.equal(true);
     expect(await token.succeeded()).to.equal(false);
+    expect(await token.callbackResult()).to.equal(ethers.utils.id('ReentrancyGuardReentrantCall()').slice(0, 10));
     expect(await token.balanceOf(lp.address)).to.equal(before);
     await m.withdrawFees(lp.address);
     expect(await token.balanceOf(lp.address)).to.be.gt(before);
