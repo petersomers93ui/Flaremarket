@@ -26,6 +26,9 @@ Child media is private on submission, never automatically public. Require verifi
 ### Independent publication tracks
 Publish a legitimate challenge's anonymized pending record promptly after initial privacy and safety screening, without waiting for supporting media approval or scientific resolution. Maintain separate challenge decision and media moderation statuses. Scientific review may use restricted evidence before media approval; publish confirmed or denied outcomes independently of media status. Display a neutral placeholder for withheld media. Publish media only after all safeguarding approvals, even if the challenge is already resolved; rejected media remains private subject to retention and deletion rules. Never publish identifiable child imagery under this policy.
 
+### Station challenge notifications and metrics
+Every registered collection site must display a pending challenge indicator and counts linked to its anonymized challenge history. Track unique challenge IDs, total, pending, successful, unsuccessful and insufficient-evidence outcomes separately; reconcile counts and avoid duplicate counting. Update on accepted registration and status transitions independently of media approval. Notify authorized station operators of new pending challenges without exposing child identity or private evidence. Aggregate by region, country and globally; measure resolution time, verified corrections and recurring equipment issues. Pending or unsuccessful challenges are not confirmed station errors; do not infer reliability from challenge volume alone. Protect private station locations and child identities in public displays. Test counter reconciliation, concurrent updates, authorization and privacy before release.
+
 ## Implementation gates
 1. Verify existing volunteer network evidence and pilot recruitment design.
 2. Define station standards and regional supplier qualification checklist; verify funding and licensing.
