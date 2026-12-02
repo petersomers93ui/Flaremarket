@@ -149,7 +149,10 @@ contract ConditionalTokens is ERC1155, Ownable {
 
         if (freeIndexSet == 0) {
             if (parentCollectionId == bytes32(0)) {
+                uint256 balanceBefore = collateralToken.balanceOf(address(this));
                 require(collateralToken.transferFrom(msg.sender, address(this), amount), "could not receive collateral tokens");
+                uint256 balanceAfter = collateralToken.balanceOf(address(this));
+                require(balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount, "incorrect collateral received");
             } else {
                 _burn(
                     msg.sender,
