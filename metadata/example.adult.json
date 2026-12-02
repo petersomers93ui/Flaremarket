@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "name": "Weather Explorer",
+  "description": "Synthetic demonstration collectible",
+  "image": "ipfs://bafyexample",
+  "identity": {
+    "platform": "flareweather",
+    "chain_id": 114,
+    "contract": "0x1111111111111111111111111111111111111111",
+    "token_id": "42",
+    "original_artwork": "ipfs://bafyexampleoriginal"
+  },
+  "revision": 1,
+  "statistics": {
+    "week_ending": "2026-11-29",
+    "correct": 6,
+    "settled": 10
+  }
+}
