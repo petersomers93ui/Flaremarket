@@ -392,12 +392,12 @@ describe('FlareWeather independent binary markets', function() {
         const ConditionalTokens = await ethers.getContractFactory("ConditionalTokens");
         const WETH9 = await ethers.getContractFactory("MockCoin");
         const FixedProductMarketMakerFactory = await ethers.getContractFactory("FlareWeatherMarketFactory");
-        fixedProductMarketMakerFactory = await FixedProductMarketMakerFactory.deploy();
+        collateralToken = await WETH9.deploy();
+        fixedProductMarketMakerFactory = await FixedProductMarketMakerFactory.deploy(collateralToken.address);
         await fixedProductMarketMakerFactory.deployed();
 
         conditionalTokens = await ConditionalTokens.deploy(fixedProductMarketMakerFactory.address);
         await conditionalTokens.setOracle(oracle.address, true);
-        collateralToken = await WETH9.deploy();
 
         // Initialize questionIds and conditionIds
         questionIds = Array.from({ length: numConditions }, (_, i) => randomHex(32));

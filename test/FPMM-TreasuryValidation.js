@@ -11,9 +11,9 @@ describe("FPMM treasury validation", function () {
     const [owner, oracle, recipient] = await ethers.getSigners();
     creator = owner;
     treasury = recipient;
-    factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy();
-    ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(factory.address);
     token = await (await ethers.getContractFactory("CallbackCollateral")).deploy();
+    factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy(token.address);
+    ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(factory.address);
     const question = ethers.utils.id("treasury validation");
     await ct.setOracle(oracle.address, true);
     await ct.connect(oracle).prepareCondition(oracle.address, question, 2);

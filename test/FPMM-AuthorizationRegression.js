@@ -4,7 +4,8 @@ const { ethers } = require("hardhat");
 describe("Market registration authorization regression", function () {
   it("rejects direct unauthorized registration and factory replacement", async function () {
     const [owner, outsider] = await ethers.getSigners();
-    const factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy();
+    const token = await (await ethers.getContractFactory("CallbackCollateral")).deploy();
+    const factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy(token.address);
     const ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(factory.address);
     await expect(ct.connect(outsider).setMarketMaker(outsider.address, true)).to.be.revertedWith("not the owner or factory");
     await expect(ct.connect(outsider).setFactory(outsider.address)).to.be.reverted;
@@ -14,9 +15,9 @@ describe("Market registration authorization regression", function () {
 
   it("rolls back clone creation when the factory is not authorized", async function () {
     const [owner, oracle, treasury] = await ethers.getSigners();
-    const factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy();
-    const ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(owner.address);
     const token = await (await ethers.getContractFactory("CallbackCollateral")).deploy();
+    const factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy(token.address);
+    const ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(owner.address);
     const q = ethers.utils.id("registration rollback");
     await ct.setOracle(oracle.address, true);
     await ct.connect(oracle).prepareCondition(oracle.address, q, 2);

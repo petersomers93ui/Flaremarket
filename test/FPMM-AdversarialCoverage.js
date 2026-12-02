@@ -3,9 +3,9 @@ const { ethers } = require("hardhat");
 describe("Adversarial market coverage", function () {
   async function fixture() {
     const [owner, oracle, lp, trader, treasury] = await ethers.getSigners();
-    const factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy();
-    const ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(factory.address);
     const token = await (await ethers.getContractFactory("AdversarialCollateral")).deploy();
+    const factory = await (await ethers.getContractFactory("FlareWeatherMarketFactory")).deploy(token.address);
+    const ct = await (await ethers.getContractFactory("ConditionalTokens")).deploy(factory.address);
     const amount = ethers.utils.parseEther("100"), stake = ethers.utils.parseEther("5"), zero = ethers.constants.AddressZero;
     await ct.setOracle(oracle.address, true);
     const markets = [], conditions = [];

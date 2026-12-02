@@ -70,6 +70,7 @@ contract FixedProductMarketMakerFactory is ConstructedCloneFactory, ReentrancyGu
         uint buySellCapPercent_,
         bytes32 salt
     ) external nonReentrant returns (FixedProductMarketMaker) {
+        _validateCollateral(collateralToken_);
         _validateMarket(conditionalTokens_, conditions);
         bytes memory initData = _generateInitData(
             conditionalTokens_,
@@ -106,6 +107,8 @@ contract FixedProductMarketMakerFactory is ConstructedCloneFactory, ReentrancyGu
 
         return fpm;
     }
+
+    function _validateCollateral(IERC20) internal view virtual {}
 
     function _validateMarket(ConditionalTokens tokens, bytes32[] memory conditions) internal view virtual {
         require(conditions.length == 1, "one condition per market");
@@ -162,6 +165,20 @@ contract FixedProductMarketMakerFactory is ConstructedCloneFactory, ReentrancyGu
 
 /// @notice FlareWeather factory: independent binary questions only.
 contract FlareWeatherMarketFactory is FixedProductMarketMakerFactory {
+    error InvalidCollateralConfiguration();
+    error UnapprovedCollateral(address token);
+
+    IERC20 public immutable approvedCollateral;
+
+    constructor(IERC20 collateral) {
+        if (address(collateral).code.length == 0) revert InvalidCollateralConfiguration();
+        approvedCollateral = collateral;
+    }
+
+    function _validateCollateral(IERC20 collateral) internal view override {
+        if (collateral != approvedCollateral) revert UnapprovedCollateral(address(collateral));
+    }
+
     function _validateMarket(ConditionalTokens tokens, bytes32[] memory conditions) internal view override {
         super._validateMarket(tokens, conditions);
         require(tokens.getOutcomeSlotCount(conditions[0]) == 2, "two outcomes required");

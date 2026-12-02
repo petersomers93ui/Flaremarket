@@ -1,17 +1,13 @@
 const hre = require("hardhat");
 
 async function main() {
-  const [signer] = await ethers.getSigners();
+  const collateral = process.env.FLAREWEATHER_COLLATERAL_ADDRESS;
+  if (!collateral || !hre.ethers.utils.isAddress(collateral)) {
+    throw new Error("Set FLAREWEATHER_COLLATERAL_ADDRESS to an approved token contract on the selected network.");
+  }
 
   const ContractF = await hre.ethers.getContractFactory("FlareWeatherMarketFactory");
-
-  const args = []
-
-  const contr = await ContractF.deploy(
-    ...args
-  );
-
-
+  const contr = await ContractF.deploy(collateral);
   await contr.deployed();
 
   console.log(
