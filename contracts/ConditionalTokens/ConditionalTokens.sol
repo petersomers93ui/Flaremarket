@@ -5,8 +5,9 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "./CTHelpers.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-contract ConditionalTokens is ERC1155, Ownable {
+contract ConditionalTokens is ERC1155, Ownable, ReentrancyGuard {
 
     /// @dev Emitted upon the successful preparation of a condition.
     /// @param conditionId The condition's ID. This ID may be derived from the other three parameters via ``keccak256(abi.encodePacked(oracle, questionId, outcomeSlotCount))``.
@@ -133,12 +134,12 @@ contract ConditionalTokens is ERC1155, Ownable {
         bytes32 conditionId,
         uint[] calldata partition,
         uint amount
-    ) external onlyMarketMaker {
+    ) external onlyMarketMaker nonReentrant {
         require(partition.length > 1, "got empty or singleton partition");
         uint outcomeSlotCount = payoutNumerators[conditionId].length;
         require(outcomeSlotCount > 0, "condition not prepared yet");
 
-        uint fullIndexSet = (1 << outcomeSlotCount) - 1;
+        uint fullIndexSet = type(uint256).max >> (256 - outcomeSlotCount);
         uint freeIndexSet = fullIndexSet;
         uint[] memory positionIds = new uint[](partition.length);
         uint[] memory amounts = new uint[](partition.length);
@@ -188,12 +189,12 @@ contract ConditionalTokens is ERC1155, Ownable {
         bytes32 conditionId,
         uint[] calldata partition,
         uint amount
-    ) external onlyMarketMaker {
+    ) external onlyMarketMaker nonReentrant {
         require(partition.length > 1, "got empty or singleton partition");
         uint outcomeSlotCount = payoutNumerators[conditionId].length;
         require(outcomeSlotCount > 0, "condition not prepared yet");
 
-        uint fullIndexSet = (1 << outcomeSlotCount) - 1;
+        uint fullIndexSet = type(uint256).max >> (256 - outcomeSlotCount);
         uint freeIndexSet = fullIndexSet;
         uint[] memory positionIds = new uint[](partition.length);
         uint[] memory amounts = new uint[](partition.length);
@@ -240,14 +241,14 @@ contract ConditionalTokens is ERC1155, Ownable {
         bytes32 parentCollectionId,
         bytes32 conditionId,
         uint[] calldata indexSets
-    ) external {
+    ) external nonReentrant {
         uint den = payoutDenominator[conditionId];
         require(den > 0, "result for condition not received yet");
         uint outcomeSlotCount = payoutNumerators[conditionId].length;
         require(outcomeSlotCount > 0, "condition not prepared yet");
 
         uint totalPayout = 0;
-        uint fullIndexSet = (1 << outcomeSlotCount) - 1;
+        uint fullIndexSet = type(uint256).max >> (256 - outcomeSlotCount);
 
         for (uint i = 0; i < indexSets.length; i++) {
             uint indexSet = indexSets[i];
