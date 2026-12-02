@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity ^0.8.26;
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 /// @notice Virtual accounting prototype only. No custody or token transfers.
 contract CommunityEducationAccounting {
     address public immutable operator;
@@ -17,8 +18,8 @@ contract CommunityEducationAccounting {
         require(market != bytes32(0) && creator != address(0) && volume > 0, "invalid");
         require(!settled[market], "duplicate");
         // Round down in smallest accounting units, without multiplication overflow.
-        uint256 c = volume / 10000 * CREATOR_BPS + volume % 10000 * CREATOR_BPS / 10000;
-        uint256 e = volume / 10000 * EDUCATION_BPS + volume % 10000 * EDUCATION_BPS / 10000;
+        uint256 c = Math.mulDiv(volume, CREATOR_BPS, 10000);
+        uint256 e = Math.mulDiv(volume, EDUCATION_BPS, 10000);
         require(c + e <= availableFeeBudget, "fee budget");
         settled[market] = true;
         creatorCredits[creator] += c;

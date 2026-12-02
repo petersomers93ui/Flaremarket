@@ -5,8 +5,9 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "./CTHelpers.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-contract ConditionalTokens is ERC1155, Ownable {
+contract ConditionalTokens is ERC1155, Ownable, ReentrancyGuard {
 
     /// @dev Emitted upon the successful preparation of a condition.
     /// @param conditionId The condition's ID. This ID may be derived from the other three parameters via ``keccak256(abi.encodePacked(oracle, questionId, outcomeSlotCount))``.
@@ -66,6 +67,10 @@ contract ConditionalTokens is ERC1155, Ownable {
     mapping(address => bool) public marketMakers;
 
     address public factory;
+
+    event FactoryUpdated(address indexed previousFactory, address indexed newFactory);
+    event OraclePermissionUpdated(address indexed oracle, bool allowed);
+    event MarketMakerPermissionUpdated(address indexed marketMaker, bool allowed);
 
     modifier onlyOracle() {
         require(oracles[msg.sender], "not an oracle");
@@ -129,12 +134,12 @@ contract ConditionalTokens is ERC1155, Ownable {
         bytes32 conditionId,
         uint[] calldata partition,
         uint amount
-    ) external onlyMarketMaker {
+    ) external onlyMarketMaker nonReentrant {
         require(partition.length > 1, "got empty or singleton partition");
         uint outcomeSlotCount = payoutNumerators[conditionId].length;
         require(outcomeSlotCount > 0, "condition not prepared yet");
 
-        uint fullIndexSet = (1 << outcomeSlotCount) - 1;
+        uint fullIndexSet = type(uint256).max >> (256 - outcomeSlotCount);
         uint freeIndexSet = fullIndexSet;
         uint[] memory positionIds = new uint[](partition.length);
         uint[] memory amounts = new uint[](partition.length);
@@ -149,7 +154,10 @@ contract ConditionalTokens is ERC1155, Ownable {
 
         if (freeIndexSet == 0) {
             if (parentCollectionId == bytes32(0)) {
+                uint256 balanceBefore = collateralToken.balanceOf(address(this));
                 require(collateralToken.transferFrom(msg.sender, address(this), amount), "could not receive collateral tokens");
+                uint256 balanceAfter = collateralToken.balanceOf(address(this));
+                require(balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount, "incorrect collateral received");
             } else {
                 _burn(
                     msg.sender,
@@ -175,18 +183,30 @@ contract ConditionalTokens is ERC1155, Ownable {
         emit PositionSplit(msg.sender, collateralToken, parentCollectionId, conditionId, partition, amount);
     }
 
+    function _sendExactCollateral(IERC20 collateralToken, address recipient, uint256 amount) internal {
+        if (amount == 0) return;
+        require(recipient != address(this), "invalid collateral recipient");
+        uint256 senderBefore = collateralToken.balanceOf(address(this));
+        uint256 recipientBefore = collateralToken.balanceOf(recipient);
+        require(collateralToken.transfer(recipient, amount), "could not send collateral tokens");
+        uint256 senderAfter = collateralToken.balanceOf(address(this));
+        uint256 recipientAfter = collateralToken.balanceOf(recipient);
+        require(senderBefore >= senderAfter && senderBefore - senderAfter == amount, "incorrect collateral sent");
+        require(recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount, "incorrect collateral delivered");
+    }
+
     function mergePositions(
         IERC20 collateralToken,
         bytes32 parentCollectionId,
         bytes32 conditionId,
         uint[] calldata partition,
         uint amount
-    ) external onlyMarketMaker {
+    ) external onlyMarketMaker nonReentrant {
         require(partition.length > 1, "got empty or singleton partition");
         uint outcomeSlotCount = payoutNumerators[conditionId].length;
         require(outcomeSlotCount > 0, "condition not prepared yet");
 
-        uint fullIndexSet = (1 << outcomeSlotCount) - 1;
+        uint fullIndexSet = type(uint256).max >> (256 - outcomeSlotCount);
         uint freeIndexSet = fullIndexSet;
         uint[] memory positionIds = new uint[](partition.length);
         uint[] memory amounts = new uint[](partition.length);
@@ -206,7 +226,7 @@ contract ConditionalTokens is ERC1155, Ownable {
 
         if (freeIndexSet == 0) {
             if (parentCollectionId == bytes32(0)) {
-                require(collateralToken.transfer(msg.sender, amount), "could not send collateral tokens");
+                _sendExactCollateral(collateralToken, msg.sender, amount);
             } else {
                 _mint(
                     msg.sender,
@@ -233,14 +253,14 @@ contract ConditionalTokens is ERC1155, Ownable {
         bytes32 parentCollectionId,
         bytes32 conditionId,
         uint[] calldata indexSets
-    ) external {
+    ) external nonReentrant {
         uint den = payoutDenominator[conditionId];
         require(den > 0, "result for condition not received yet");
         uint outcomeSlotCount = payoutNumerators[conditionId].length;
         require(outcomeSlotCount > 0, "condition not prepared yet");
 
         uint totalPayout = 0;
-        uint fullIndexSet = (1 << outcomeSlotCount) - 1;
+        uint fullIndexSet = type(uint256).max >> (256 - outcomeSlotCount);
 
         for (uint i = 0; i < indexSets.length; i++) {
             uint indexSet = indexSets[i];
@@ -264,7 +284,7 @@ contract ConditionalTokens is ERC1155, Ownable {
 
         if (totalPayout > 0) {
             if (parentCollectionId == bytes32(0)) {
-                require(collateralToken.transfer(msg.sender, totalPayout), "could not transfer payout to message sender");
+                _sendExactCollateral(collateralToken, msg.sender, totalPayout);
             } else {
                 _mint(msg.sender, CTHelpers.getPositionId(collateralToken, parentCollectionId), totalPayout, "");
             }
@@ -309,13 +329,16 @@ contract ConditionalTokens is ERC1155, Ownable {
 
     function setOracle(address oracle, bool allowed) external onlyOwner {
         oracles[oracle] = allowed;
+        emit OraclePermissionUpdated(oracle, allowed);
     }
 
     function setMarketMaker(address _marketMaker, bool allowed) external onlyOwnerOrFactory {
         marketMakers[_marketMaker] = allowed;
+        emit MarketMakerPermissionUpdated(_marketMaker, allowed);
     }
 
     function setFactory(address _factory) external onlyOwner {
+        emit FactoryUpdated(factory, _factory);
         factory = _factory;
     }
 }

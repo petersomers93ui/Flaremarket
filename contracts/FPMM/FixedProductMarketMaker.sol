@@ -246,6 +246,25 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         }
     }
 
+    function _sendExactCollateral(address recipient, uint256 amount) internal {
+        if (amount == 0) return;
+        require(recipient != address(this), "invalid collateral recipient");
+        uint256 senderBefore = collateralToken.balanceOf(address(this));
+        uint256 recipientBefore = collateralToken.balanceOf(recipient);
+        collateralToken.safeTransfer(recipient, amount);
+        uint256 senderAfter = collateralToken.balanceOf(address(this));
+        uint256 recipientAfter = collateralToken.balanceOf(recipient);
+        require(senderBefore >= senderAfter && senderBefore - senderAfter == amount, "incorrect collateral sent");
+        require(recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount, "incorrect collateral delivered");
+    }
+
+    function _receiveExactCollateral(uint256 amount) internal {
+        uint256 balanceBefore = collateralToken.balanceOf(address(this));
+        collateralToken.safeTransferFrom(msg.sender, address(this), amount);
+        uint256 balanceAfter = collateralToken.balanceOf(address(this));
+        require(balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount, "incorrect collateral received");
+    }
+
     function addFunding(uint addedFunds, uint[] calldata distributionHint) external nonReentrant onlyWhenSetupComplete {
         require(addedFunds > 0, "funding must be non-zero");
 
@@ -286,20 +305,20 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             mintAmount = addedFunds;
         }
 
-        collateralToken.safeTransferFrom(msg.sender, address(this), addedFunds);
+        _receiveExactCollateral(addedFunds);
         collateralToken.forceApprove(address(conditionalTokens), addedFunds);
         splitPositionThroughAllConditions(addedFunds);
 
         _mint(msg.sender, mintAmount);
 
+        fundingAmountTotal += addedFunds;
+        currentLiquidity += addedFunds;
         conditionalTokens.safeBatchTransferFrom(address(this), msg.sender, positionIds, sendBackAmounts, "");
 
         for (uint i = 0; i < sendBackAmounts.length; i++) {
             sendBackAmounts[i] = addedFunds - sendBackAmounts[i];
         }
 
-        fundingAmountTotal += addedFunds;
-        currentLiquidity += addedFunds;
         emit FPMMFundingAdded(msg.sender, sendBackAmounts, mintAmount);
     }
 
@@ -320,10 +339,10 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         _burn(msg.sender, sharesToBurn);
         collateralRemovedFromFeePool = collateralRemovedFromFeePool - collateralToken.balanceOf(address(this));
 
-        conditionalTokens.safeBatchTransferFrom(address(this), msg.sender, positionIds, sendAmounts, "");
-
         uint256 removedFunds = (currentLiquidity * sharesToBurn) / poolShareSupply;
         currentLiquidity -= removedFunds;
+
+        conditionalTokens.safeBatchTransferFrom(address(this), msg.sender, positionIds, sendAmounts, "");
 
         emit FPMMFundingRemoved(msg.sender, sendAmounts, collateralRemovedFromFeePool, sharesToBurn);
     }
@@ -335,7 +354,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         uint outcomeTokensToBuy = calcBuyAmount(investmentAmount, outcomeIndex);
         require(outcomeTokensToBuy >= minOutcomeTokensToBuy, "minimum buy amount not reached");
 
-        collateralToken.safeTransferFrom(msg.sender, address(this), investmentAmount);
+        _receiveExactCollateral(investmentAmount);
         uint feeAmount = (investmentAmount * fee) / ONE;
         feePoolWeight += feeAmount;
         uint investmentAmountMinusFees = investmentAmount - feeAmount;
@@ -343,9 +362,8 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         collateralToken.forceApprove(address(conditionalTokens), investmentAmountMinusFees);
         splitPositionThroughAllConditions(investmentAmountMinusFees);
 
-        conditionalTokens.safeTransferFrom(address(this), msg.sender, positionIds[outcomeIndex], outcomeTokensToBuy, "");
-
         currentLiquidity += investmentAmountMinusFees;
+        conditionalTokens.safeTransferFrom(address(this), msg.sender, positionIds[outcomeIndex], outcomeTokensToBuy, "");
         emit FPMMBuy(msg.sender, investmentAmount, feeAmount, outcomeIndex, outcomeTokensToBuy);
     }
 
@@ -362,9 +380,8 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         uint returnAmountPlusFees = returnAmount + feeAmount;
 
         mergePositionsThroughAllConditions(returnAmountPlusFees);
-        collateralToken.safeTransfer(msg.sender, returnAmount);
-
         currentLiquidity -= returnAmount;
+        _sendExactCollateral(msg.sender, returnAmount);
         emit FPMMSell(msg.sender, returnAmount, feeAmount, outcomeIndex, outcomeTokensToSell);
     }
 
@@ -387,7 +404,21 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         return buyTokenPoolBalance + investmentAmountMinusFees - endingOutcomeBalance / ONE;
     }
 
-    function withdrawFees(address account) public onlyWhenSetupComplete {
+    // Guard external share transfers as well as direct fee withdrawals.
+    // Internal mint/burn operations already run under the funding guard.
+    function transfer(address to, uint256 value) public override nonReentrant returns (bool) {
+        return super.transfer(to, value);
+    }
+
+    function transferFrom(address from, address to, uint256 value) public override nonReentrant returns (bool) {
+        return super.transferFrom(from, to, value);
+    }
+
+    function withdrawFees(address account) public nonReentrant onlyWhenSetupComplete {
+        _withdrawFees(account);
+    }
+
+    function _withdrawFees(address account) internal onlyWhenSetupComplete {
         uint256 rawAmount = feePoolWeight * balanceOf(account) / totalSupply();
         uint256 pendingAmount = rawAmount - withdrawnFees[account];
 
@@ -396,10 +427,10 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
             totalWithdrawnFees += pendingAmount;
 
             uint256 treasuryAmount = pendingAmount * treasuryPercent / percentUL;
-            collateralToken.safeTransfer(treasury, treasuryAmount);
+            _sendExactCollateral(treasury, treasuryAmount);
 
             uint256 userAmount = pendingAmount - treasuryAmount;
-            collateralToken.safeTransfer(account, userAmount);
+            _sendExactCollateral(account, userAmount);
         }
     }
 
@@ -444,7 +475,7 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
 
     function _update(address from, address to, uint256 amount) internal virtual override {
         if (from != address(0)) {
-            withdrawFees(from);
+            _withdrawFees(from);
         }
 
         uint totalSupply = totalSupply();

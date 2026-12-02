@@ -369,7 +369,7 @@ describe('FixedProductMarketMaker', function() {
     
 });
 
-describe('FixedProductMarketMaker Multiple Conditions', function() {
+describe('FlareWeather independent binary markets', function() {
     this.timeout(120000); // Increase timeout to 120 seconds for all tests in this suite
     let creator, oracle, investor1, trader, investor2, treasury;
     let conditionalTokens;
@@ -391,7 +391,7 @@ describe('FixedProductMarketMaker Multiple Conditions', function() {
 
         const ConditionalTokens = await ethers.getContractFactory("ConditionalTokens");
         const WETH9 = await ethers.getContractFactory("MockCoin");
-        const FixedProductMarketMakerFactory = await ethers.getContractFactory("FixedProductMarketMakerFactory");
+        const FixedProductMarketMakerFactory = await ethers.getContractFactory("FlareWeatherMarketFactory");
         fixedProductMarketMakerFactory = await FixedProductMarketMakerFactory.deploy();
         await fixedProductMarketMakerFactory.deployed();
 
@@ -437,82 +437,45 @@ describe('FixedProductMarketMaker Multiple Conditions', function() {
             )
         );  
 
-        const predictedAddress = await fixedProductMarketMakerFactory
-            .predictFixedProductMarketMakerAddress(salt);
+        this.salt = salt;
+    });
 
-        await fixedProductMarketMakerFactory.connect(creator)
-            .createFixedProductMarketMaker(
-                conditionalTokens.address,
-                collateralToken.address,
-                conditionIds,
-                feeFactor,
-                treasuryPercent,
-                treasury.address,
-                fundingThreshold,
-                endTime,
-                10, // buySellCapPercent (10%)
-                salt
+    it("rejects compound markets before cloning", async function () {
+        await expect(fixedProductMarketMakerFactory.connect(creator).createFixedProductMarketMaker(
+            conditionalTokens.address, collateralToken.address, conditionIds, feeFactor,
+            treasuryPercent, treasury.address, fundingThreshold, endTime, 10, this.salt
+        )).to.be.revertedWith("one condition per market");
+    });
+
+    it("rejects a nonbinary condition", async function () {
+        await expect(fixedProductMarketMakerFactory.connect(creator).createFixedProductMarketMaker(
+            conditionalTokens.address, collateralToken.address, [conditionIds[0]], feeFactor,
+            treasuryPercent, treasury.address, fundingThreshold, endTime, 10, this.salt
+        )).to.be.revertedWith("two outcomes required");
+    });
+
+    it("funds independent binary questions", async function () {
+        for (let i = 0; i < 3; i++) {
+            const q = ethers.utils.id("weather question " + i);
+            await conditionalTokens.connect(oracle).prepareCondition(oracle.address, q, 2);
+            const condition = getConditionId(oracle.address, q, 2);
+            const salt = ethers.utils.id("weather market " + i);
+            const address = await fixedProductMarketMakerFactory.predictFixedProductMarketMakerAddress(salt);
+            await fixedProductMarketMakerFactory.connect(creator).createFixedProductMarketMaker(
+                conditionalTokens.address, collateralToken.address, [condition], feeFactor,
+                treasuryPercent, treasury.address, fundingThreshold, endTime, 10, salt
             );
-
-        fixedProductMarketMaker = await ethers.getContractAt(
-            "FixedProductMarketMaker",
-            predictedAddress
-        );
-
-        await fixedProductMarketMaker.connect(creator).finalizeSetup();
-
-        // Process remaining batches if setup is not complete
-        while (!(await fixedProductMarketMaker.isSetupComplete())) {
-            await fixedProductMarketMaker.connect(creator).stepFinalizeSetup(40);
-        }
-    });
-
-    it('can create a market with 5 conditions and 5 outcomes each', async function() {
-        // Verify setup is complete
-        expect(await fixedProductMarketMaker.isSetupComplete()).to.be.true;
-    });
-
-    it('can be funded with multiple conditions', async function() {
-        const addedFunds = ethers.utils.parseUnits("100", 6);
-        const initialDistribution = [];
-
-        // Fund the market maker
-        await collateralToken.connect(investor1).deposit({ value: addedFunds });
-        await collateralToken.connect(investor1).approve(fixedProductMarketMaker.address, addedFunds);
-
-        // Use a higher gas limit for the funding transaction
-        const fundingTx = await fixedProductMarketMaker
-            .connect(investor1)
-            .addFunding(addedFunds, initialDistribution, { gasLimit: 15000000 }); // Increased gas limit
-
-        const fundingReceipt = await fundingTx.wait();
-
-        const fundingEvent = fundingReceipt.events.find(
-            e => e.event && e.event === 'FPMMFundingAdded'
-        );
-
-        expect(fundingEvent.args.funder).to.equal(investor1.address);
-        expect(fundingEvent.args.sharesMinted).to.equal(addedFunds);
-
-        const amountsAdded = fundingEvent.args.amountsAdded;
-        expect(amountsAdded.length).to.equal(Math.pow(numOutcomes, numConditions)); // 2^5 = 32 positions for 5 conditions with 2 outcomes each
-
-        // Verify balances
-        expect(await collateralToken.balanceOf(investor1.address)).to.equal(0);
-        expect(await fixedProductMarketMaker.balanceOf(investor1.address)).to.equal(addedFunds);
-
-        // Fetch all position IDs from the contract
-        let allPositionIds = [];
-        for (let i = 0; i < amountsAdded.length; i++) {
-            allPositionIds.push(await fixedProductMarketMaker.positionIds(i));
-        }
-
-        // Verify balances for all positions
-        for (let i = 0; i < allPositionIds.length; i++) {
-            const marketMakerBalance = await conditionalTokens.balanceOf(fixedProductMarketMaker.address, allPositionIds[i]);
-            const investorBalance = await conditionalTokens.balanceOf(investor1.address, allPositionIds[i]);
-            expect(marketMakerBalance).to.equal(amountsAdded[i]);
-            expect(investorBalance).to.equal(addedFunds.sub(amountsAdded[i]));
+            const market = await ethers.getContractAt("FixedProductMarketMaker", address);
+            await market.connect(creator).finalizeSetup();
+            while (!(await market.isSetupComplete())) await market.connect(creator).stepFinalizeSetup(40);
+            const amount = ethers.utils.parseUnits("100", 6);
+            await collateralToken.connect(investor1).deposit({value: amount});
+            await collateralToken.connect(investor1).approve(address, amount);
+            await market.connect(investor1).addFunding(amount, []);
+            expect(await market.balanceOf(investor1.address)).to.equal(amount);
+            for (let j = 0; j < 2; j++) {
+                expect(await conditionalTokens.balanceOf(address, await market.positionIds(j))).to.equal(amount);
+            }
         }
     });
 });
