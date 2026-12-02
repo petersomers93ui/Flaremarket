@@ -94,6 +94,24 @@ describe("Adversarial market coverage", function () {
       expect(await a.balanceOf(f.trader.address)).to.equal(sharesBefore);
     });
   }
+  it("redeems winning positions once, including duplicate index sets", async function () {
+    const f = await fixture();
+    const [, oracle] = await ethers.getSigners();
+    await f.ct.setMarketMaker(f.owner.address, true);
+    await f.token.mint(f.owner.address, f.stake);
+    await f.token.approve(f.ct.address, f.stake);
+    await f.ct.splitPosition(f.token.address, ethers.constants.HashZero, f.conditions[0], [1,2], f.stake);
+    await f.ct.connect(oracle).reportPayouts(ethers.utils.id("adversarial A"), [1,0]);
+    const before = await f.token.balanceOf(f.owner.address);
+    const reserve = await f.token.balanceOf(f.ct.address);
+    const args = [f.token.address, ethers.constants.HashZero, f.conditions[0], [1,1,2]];
+    await f.ct.redeemPositions(...args);
+    expect(await f.token.balanceOf(f.owner.address)).to.equal(before.add(f.stake));
+    expect(await f.token.balanceOf(f.ct.address)).to.equal(reserve.sub(f.stake));
+    await f.ct.redeemPositions(...args);
+    expect(await f.token.balanceOf(f.owner.address)).to.equal(before.add(f.stake));
+    expect(await f.token.balanceOf(f.ct.address)).to.equal(reserve.sub(f.stake));
+  });
   it("restores accounting after a failed outgoing collateral transfer", async function () {
     const f = await fixture(), [a] = f.markets;
     await f.token.mint(f.trader.address,f.stake);
