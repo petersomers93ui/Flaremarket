@@ -76,6 +76,24 @@ describe("Adversarial market coverage", function () {
     expect(await f.token.balanceOf(f.owner.address)).to.equal(walletBefore);
     expect(await Promise.all(ids.map(id=>f.ct.balanceOf(f.owner.address,id)))).to.deep.equal(positionsBefore);
   });
+  for (const operation of ["addFunding", "buy"]) {
+    it("rejects short collateral during " + operation + " without consuming existing reserves", async function () {
+      const f = await fixture(), [a] = f.markets;
+      await f.token.mint(f.trader.address, f.stake.mul(2));
+      await f.token.connect(f.trader).approve(a.address, f.stake.mul(2));
+      await a.connect(f.trader).buy(f.stake, 0, 0);
+      expect(await f.token.balanceOf(a.address)).to.be.gt(0);
+      await f.token.configure(true, f.zero);
+      const before = await snapshot(f, a, f.trader.address);
+      const sharesBefore = await a.balanceOf(f.trader.address);
+      const tx = operation === "buy"
+        ? a.connect(f.trader).buy(f.stake, 0, 0)
+        : a.connect(f.trader).addFunding(f.stake, []);
+      await expect(tx).to.be.revertedWith("incorrect collateral received");
+      expect(await snapshot(f, a, f.trader.address)).to.deep.equal(before);
+      expect(await a.balanceOf(f.trader.address)).to.equal(sharesBefore);
+    });
+  }
   it("restores accounting after a failed outgoing collateral transfer", async function () {
     const f = await fixture(), [a] = f.markets;
     await f.token.mint(f.trader.address,f.stake);
