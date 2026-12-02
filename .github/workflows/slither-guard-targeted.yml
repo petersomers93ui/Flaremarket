@@ -1,0 +1,19 @@
+name: Slither guard targeted regression
+on:
+  push:
+    branches: [security/slither-triage-dec2]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
+          npm ci
+      - run: npx hardhat test test/FPMM-SlitherGuardRegression.js
