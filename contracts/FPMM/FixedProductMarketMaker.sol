@@ -311,14 +311,14 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
 
         _mint(msg.sender, mintAmount);
 
+        fundingAmountTotal += addedFunds;
+        currentLiquidity += addedFunds;
         conditionalTokens.safeBatchTransferFrom(address(this), msg.sender, positionIds, sendBackAmounts, "");
 
         for (uint i = 0; i < sendBackAmounts.length; i++) {
             sendBackAmounts[i] = addedFunds - sendBackAmounts[i];
         }
 
-        fundingAmountTotal += addedFunds;
-        currentLiquidity += addedFunds;
         emit FPMMFundingAdded(msg.sender, sendBackAmounts, mintAmount);
     }
 
@@ -339,10 +339,10 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         _burn(msg.sender, sharesToBurn);
         collateralRemovedFromFeePool = collateralRemovedFromFeePool - collateralToken.balanceOf(address(this));
 
-        conditionalTokens.safeBatchTransferFrom(address(this), msg.sender, positionIds, sendAmounts, "");
-
         uint256 removedFunds = (currentLiquidity * sharesToBurn) / poolShareSupply;
         currentLiquidity -= removedFunds;
+
+        conditionalTokens.safeBatchTransferFrom(address(this), msg.sender, positionIds, sendAmounts, "");
 
         emit FPMMFundingRemoved(msg.sender, sendAmounts, collateralRemovedFromFeePool, sharesToBurn);
     }
@@ -362,9 +362,8 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         collateralToken.forceApprove(address(conditionalTokens), investmentAmountMinusFees);
         splitPositionThroughAllConditions(investmentAmountMinusFees);
 
-        conditionalTokens.safeTransferFrom(address(this), msg.sender, positionIds[outcomeIndex], outcomeTokensToBuy, "");
-
         currentLiquidity += investmentAmountMinusFees;
+        conditionalTokens.safeTransferFrom(address(this), msg.sender, positionIds[outcomeIndex], outcomeTokensToBuy, "");
         emit FPMMBuy(msg.sender, investmentAmount, feeAmount, outcomeIndex, outcomeTokensToBuy);
     }
 
@@ -381,9 +380,8 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         uint returnAmountPlusFees = returnAmount + feeAmount;
 
         mergePositionsThroughAllConditions(returnAmountPlusFees);
-        _sendExactCollateral(msg.sender, returnAmount);
-
         currentLiquidity -= returnAmount;
+        _sendExactCollateral(msg.sender, returnAmount);
         emit FPMMSell(msg.sender, returnAmount, feeAmount, outcomeIndex, outcomeTokensToSell);
     }
 
