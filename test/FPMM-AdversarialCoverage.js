@@ -68,8 +68,13 @@ describe("Adversarial market coverage", function () {
     await f.token.configure(true,f.zero);
     const args = [f.token.address,ethers.constants.HashZero,f.conditions[0],[1,2],f.stake];
     const before = await f.token.balanceOf(f.ct.address);
-    await expect(f.ct.splitPosition(...args)).to.be.reverted;
+    const ids = await Promise.all([0,1].map(i=>f.markets[0].positionIds(i)));
+    const positionsBefore = await Promise.all(ids.map(id=>f.ct.balanceOf(f.owner.address,id)));
+    const walletBefore = await f.token.balanceOf(f.owner.address);
+    await expect(f.ct.splitPosition(...args)).to.be.revertedWith("incorrect collateral received");
     expect(await f.token.balanceOf(f.ct.address)).to.equal(before);
+    expect(await f.token.balanceOf(f.owner.address)).to.equal(walletBefore);
+    expect(await Promise.all(ids.map(id=>f.ct.balanceOf(f.owner.address,id)))).to.deep.equal(positionsBefore);
   });
   it("restores accounting after a failed outgoing collateral transfer", async function () {
     const f = await fixture(), [a] = f.markets;
