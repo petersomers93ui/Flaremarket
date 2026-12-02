@@ -18,3 +18,8 @@ coverage.json
 #Solidity
 soljson*
 .tmp*
+
+# Local environment credentials
+.env
+.env.*
+!.env.example
