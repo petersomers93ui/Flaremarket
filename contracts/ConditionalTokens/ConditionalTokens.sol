@@ -67,6 +67,10 @@ contract ConditionalTokens is ERC1155, Ownable {
 
     address public factory;
 
+    event FactoryUpdated(address indexed previousFactory, address indexed newFactory);
+    event OraclePermissionUpdated(address indexed oracle, bool allowed);
+    event MarketMakerPermissionUpdated(address indexed marketMaker, bool allowed);
+
     modifier onlyOracle() {
         require(oracles[msg.sender], "not an oracle");
         _;
@@ -312,13 +316,16 @@ contract ConditionalTokens is ERC1155, Ownable {
 
     function setOracle(address oracle, bool allowed) external onlyOwner {
         oracles[oracle] = allowed;
+        emit OraclePermissionUpdated(oracle, allowed);
     }
 
     function setMarketMaker(address _marketMaker, bool allowed) external onlyOwnerOrFactory {
         marketMakers[_marketMaker] = allowed;
+        emit MarketMakerPermissionUpdated(_marketMaker, allowed);
     }
 
     function setFactory(address _factory) external onlyOwner {
+        emit FactoryUpdated(factory, _factory);
         factory = _factory;
     }
 }
