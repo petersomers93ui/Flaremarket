@@ -2,6 +2,11 @@ name: Slither guard targeted regression
 on:
   push:
     branches: [security/slither-triage-dec2]
+    paths:
+      - 'contracts/**'
+      - 'test/FPMM-SlitherGuardRegression.js'
+      - 'test/FPMM-AddressValidation.js'
+      - '.github/workflows/slither-guard-targeted.yml'
 permissions:
   contents: read
 jobs:
@@ -16,4 +21,4 @@ jobs:
       - run: |
           if [ ! -f package-lock.json ]; then npm install --package-lock-only; fi
           npm ci
-      - run: npx hardhat test test/FPMM-SlitherGuardRegression.js
+      - run: npx hardhat test test/FPMM-SlitherGuardRegression.js test/FPMM-AddressValidation.js
