@@ -112,6 +112,34 @@ describe("Adversarial market coverage", function () {
     expect(await f.token.balanceOf(f.owner.address)).to.equal(before.add(f.stake));
     expect(await f.token.balanceOf(f.ct.address)).to.equal(reserve.sub(f.stake));
   });
+  it("rolls back failed settlement and isolates a second market during retry", async function () {
+    const f = await fixture(), [a,b] = f.markets;
+    const [, oracle] = await ethers.getSigners();
+    await f.ct.setMarketMaker(f.owner.address, true);
+    await f.token.mint(f.owner.address, f.stake);
+    await f.token.approve(f.ct.address, f.stake);
+    await f.ct.splitPosition(f.token.address, ethers.constants.HashZero, f.conditions[0], [1,2], f.stake);
+    await f.ct.connect(oracle).reportPayouts(ethers.utils.id("adversarial A"), [1,0]);
+    const args = [f.token.address, ethers.constants.HashZero, f.conditions[0], [1,2]];
+    const before = await snapshot(f,a,f.owner.address);
+    const other = await snapshot(f,b,f.owner.address);
+    await f.token.configure(false,f.ct.address);
+    await expect(f.ct.redeemPositions(...args)).to.be.revertedWith("blocked transfer");
+    expect(await snapshot(f,a,f.owner.address)).to.deep.equal(before);
+    expect(await snapshot(f,b,f.owner.address)).to.deep.equal(other);
+    await f.token.configure(true,f.zero);
+    await expect(f.ct.redeemPositions(...args)).to.be.revertedWith("incorrect collateral delivered");
+    expect(await snapshot(f,a,f.owner.address)).to.deep.equal(before);
+    expect(await snapshot(f,b,f.owner.address)).to.deep.equal(other);
+    await f.token.configure(false,f.zero);
+    await f.token.arm(f.ct.address,f.ct.address,f.ct.interface.encodeFunctionData("redeemPositions",[f.token.address,ethers.constants.HashZero,f.conditions[1],[1,2]]));
+    await f.ct.redeemPositions(...args);
+    expect(await f.token.attempted()).to.equal(true);
+    expect(await f.token.succeeded()).to.equal(false);
+    expect(await f.token.balanceOf(f.owner.address)).to.equal(ethers.BigNumber.from(before[6]).add(f.stake));
+    const after = await snapshot(f,b,f.owner.address);
+    for (const i of [0,1,2,3,5,7,8,9,10]) expect(after[i]).to.equal(other[i]);
+  });
   it("restores accounting after a failed outgoing collateral transfer", async function () {
     const f = await fixture(), [a] = f.markets;
     await f.token.mint(f.trader.address,f.stake);
