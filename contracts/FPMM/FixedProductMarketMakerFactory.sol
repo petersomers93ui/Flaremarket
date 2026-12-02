@@ -8,7 +8,9 @@ import { ConstructedCloneFactory } from "./ConstructedCloneFactory.sol";
 import { FixedProductMarketMaker } from "./FixedProductMarketMaker.sol";
 import { IERC1155Receiver } from "@openzeppelin/contracts/token/ERC1155/IERC1155Receiver.sol";
 
-contract FixedProductMarketMakerFactory is ConstructedCloneFactory {
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
+contract FixedProductMarketMakerFactory is ConstructedCloneFactory, ReentrancyGuard {
     event FixedProductMarketMakerCreation(
         address indexed creator,
         FixedProductMarketMaker fixedProductMarketMaker,
@@ -23,7 +25,7 @@ contract FixedProductMarketMakerFactory is ConstructedCloneFactory {
         uint buySellCapPercent
     );
 
-    FixedProductMarketMaker public implementationMaster;
+    FixedProductMarketMaker public immutable implementationMaster;
 
     constructor() {
         implementationMaster = new FixedProductMarketMaker();
@@ -67,7 +69,7 @@ contract FixedProductMarketMakerFactory is ConstructedCloneFactory {
         uint endTime_,
         uint buySellCapPercent_,
         bytes32 salt
-    ) external returns (FixedProductMarketMaker) {
+    ) external nonReentrant returns (FixedProductMarketMaker) {
         _validateMarket(conditionalTokens_, conditions);
         bytes memory initData = _generateInitData(
             conditionalTokens_,
