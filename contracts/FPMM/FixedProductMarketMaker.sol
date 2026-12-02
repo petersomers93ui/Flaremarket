@@ -21,6 +21,11 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
     using CeilDiv for uint;
     using SafeERC20 for IERC20;
 
+    error InvalidCreator();
+    error InvalidTreasury();
+    error InvalidCollateralContract();
+    error InvalidConditionalTokensContract();
+
     uint constant ONE = 10**18;
 
     ConditionalTokens public conditionalTokens;
@@ -88,10 +93,10 @@ contract FixedProductMarketMaker is ERC20Upgradeable, IERC1155Receiver, Reentran
         address _creator
     ) external initializer {
         require(address(conditionalTokens) == address(0), "already initialized");
-        require(_creator != address(0), "invalid creator");
-        require(_treasuryPercent == 0 || _treasury != address(0), "invalid treasury");
-        require(address(_collateralToken).code.length > 0, "invalid collateral contract");
-        require(address(_conditionalTokens).code.length > 0, "invalid conditional tokens contract");
+        if (_creator == address(0)) revert InvalidCreator();
+        if (_treasuryPercent != 0 && _treasury == address(0)) revert InvalidTreasury();
+        if (address(_collateralToken).code.length == 0) revert InvalidCollateralContract();
+        if (address(_conditionalTokens).code.length == 0) revert InvalidConditionalTokensContract();
         require(_treasuryPercent <= 10000, "treasury percent must be <= 10000");
         require(_fee < ONE, "fee must be less than or equal to ONE");
         require(_buySellCapPercent > 0, "buy/sell cap percent must be greater than 0");
