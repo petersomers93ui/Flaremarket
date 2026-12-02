@@ -35,7 +35,7 @@ module.exports = {
   // },
   networks: {
     baseSepolia: {
-      url: 'https://base-sepolia.g.alchemy.com/v2/rGCTaF-9bBmbfeSTu8XivBMqMaqlUgsB',
+      url: process.env.BASE_SEPOLIA_RPC_URL || 'https://sepolia.base.org',
       chainId: 84532,
       accounts: [privateKeyTestnet],
       gasPrice: 'auto',
