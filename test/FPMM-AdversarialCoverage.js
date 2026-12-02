@@ -89,7 +89,7 @@ describe("Adversarial market coverage", function () {
       const tx = operation === "buy"
         ? a.connect(f.trader).buy(f.stake, 0, 0)
         : a.connect(f.trader).addFunding(f.stake, []);
-      await expect(tx).to.be.revertedWith("incorrect collateral received");
+      await expect(tx).to.be.revertedWithCustomError(a, "IncorrectCollateralReceived");
       expect(await snapshot(f, a, f.trader.address)).to.deep.equal(before);
       expect(await a.balanceOf(f.trader.address)).to.equal(sharesBefore);
     });

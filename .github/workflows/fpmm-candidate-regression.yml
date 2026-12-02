@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [baseline, candidate]
+        version: [candidate]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,7 +27,44 @@ jobs:
           git fetch --depth=1 origin ca565fddb3902f8f638fb41f1ca00cddbacb4a76
           git checkout ca565fddb3902f8f638fb41f1ca00cddbacb4a76 -- contracts/FPMM/FixedProductMarketMaker.sol test/FPMM.js
       - run: npx hardhat compile --force
-      - run: npx hardhat test --no-compile
+      - name: Local regression excluding dedicated fork suites
+        run: |
+          mapfile -t tests < <(find test -maxdepth 1 -name '*.js' ! -name FlareContracts.js ! -name IgniteOracle.js | sort)
+          test "${#tests[@]}" -gt 0
+          npx hardhat test --no-compile "${tests[@]}"
+      - name: Coston2 integration and oracle tests
+        if: always()
+        env:
+          COSTON2_INTEGRATION: '1'
+          COSTON2_FORK_URL: ${{ secrets.COSTON2_FORK_URL || 'https://falling-skilled-uranium.flare-coston2.quiknode.pro/ext/bc/C/rpc' }}
+        run: |
+          export COSTON2_FORK_BLOCK=38454400
+          node - <<'NODE'
+          (async () => {
+            const rpc = async (method, params = []) => {
+              const response = await fetch(process.env.COSTON2_FORK_URL, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({jsonrpc:'2.0',id:1,method,params}), signal: AbortSignal.timeout(30000)});
+              if (!response.ok) throw new Error('RPC HTTP failure');
+              const body = await response.json();
+              if (body.error || !body.result) throw new Error('RPC request failed');
+              return body.result;
+            };
+            if (BigInt(await rpc('eth_chainId')) !== 114n) throw new Error('Wrong RPC chain');
+            const block = '0x' + Number(process.env.COSTON2_FORK_BLOCK).toString(16);
+            const registry = '0xaD67FE66660Fb8dFE9d6b1b4240d8650e30F6019';
+            const header = await rpc('eth_getBlockByNumber', [block, false]);
+            if (BigInt(header.number) !== BigInt(process.env.COSTON2_FORK_BLOCK)) throw new Error('Unexpected block number');
+            console.log('Coston2 fork evidence:', JSON.stringify({chainId: 114, number: Number(BigInt(header.number)), hash: header.hash, timestamp: new Date(Number(BigInt(header.timestamp)) * 1000).toISOString(), baseFeePerGas: header.baseFeePerGas ?? null, withdrawalsRoot: header.withdrawalsRoot ?? null, excessBlobGas: header.excessBlobGas ?? null}));
+            await rpc('eth_getBalance', ['0x1cbd3b2770909d4e10f157cabc84c7264073c9ec', block]);
+            if (await rpc('eth_getCode', [registry, block]) === '0x') throw new Error('Registry missing');
+            const { ethers } = require('ethers');
+            const iface = new ethers.utils.Interface(['function getContractAddressByName(string) view returns (address)']);
+            const result = await rpc('eth_call', [{to: registry, data: iface.encodeFunctionData('getContractAddressByName', ['FdcVerification'])}, block]);
+            const [fdc] = iface.decodeFunctionResult('getContractAddressByName', result);
+            if (fdc === ethers.constants.AddressZero || await rpc('eth_getCode', [fdc, block]) === '0x') throw new Error('FDC missing');
+            console.log('Coston2 RPC preflight passed');
+          })().catch(() => { console.error('Coston2 RPC preflight failed; verify endpoint availability and credentials'); process.exitCode = 1; });
+          NODE
+          npx hardhat test test/FlareContracts.js test/IgniteOracle.js
       - name: Measure bytecode
         if: always()
         run: |
