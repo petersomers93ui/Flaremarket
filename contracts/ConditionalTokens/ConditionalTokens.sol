@@ -183,6 +183,18 @@ contract ConditionalTokens is ERC1155, Ownable, ReentrancyGuard {
         emit PositionSplit(msg.sender, collateralToken, parentCollectionId, conditionId, partition, amount);
     }
 
+    function _sendExactCollateral(IERC20 collateralToken, address recipient, uint256 amount) internal {
+        if (amount == 0) return;
+        require(recipient != address(this), "invalid collateral recipient");
+        uint256 senderBefore = collateralToken.balanceOf(address(this));
+        uint256 recipientBefore = collateralToken.balanceOf(recipient);
+        require(collateralToken.transfer(recipient, amount), "could not send collateral tokens");
+        uint256 senderAfter = collateralToken.balanceOf(address(this));
+        uint256 recipientAfter = collateralToken.balanceOf(recipient);
+        require(senderBefore >= senderAfter && senderBefore - senderAfter == amount, "incorrect collateral sent");
+        require(recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount, "incorrect collateral delivered");
+    }
+
     function mergePositions(
         IERC20 collateralToken,
         bytes32 parentCollectionId,
@@ -214,7 +226,7 @@ contract ConditionalTokens is ERC1155, Ownable, ReentrancyGuard {
 
         if (freeIndexSet == 0) {
             if (parentCollectionId == bytes32(0)) {
-                require(collateralToken.transfer(msg.sender, amount), "could not send collateral tokens");
+                _sendExactCollateral(collateralToken, msg.sender, amount);
             } else {
                 _mint(
                     msg.sender,
@@ -272,7 +284,7 @@ contract ConditionalTokens is ERC1155, Ownable, ReentrancyGuard {
 
         if (totalPayout > 0) {
             if (parentCollectionId == bytes32(0)) {
-                require(collateralToken.transfer(msg.sender, totalPayout), "could not transfer payout to message sender");
+                _sendExactCollateral(collateralToken, msg.sender, totalPayout);
             } else {
                 _mint(msg.sender, CTHelpers.getPositionId(collateralToken, parentCollectionId), totalPayout, "");
             }
