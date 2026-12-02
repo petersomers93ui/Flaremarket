@@ -1,6 +1,10 @@
 name: Dependency security evidence
 on:
   workflow_dispatch:
+  push:
+    branches: [security/housekeeping-dec02]
+    paths:
+      - '.github/workflows/dependency-security-evidence.yml'
   pull_request:
     branches: [main]
     paths:
