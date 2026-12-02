@@ -27,31 +27,56 @@ describe("IgniteOracle", function () {
     });
 
     beforeEach(async () => {
+        console.log("ORACLE_SETUP 1 START ethers.getSigners", Date.now());
         [owner, voter1, voter2, voter3, noRoleVoter] = await ethers.getSigners();
+        console.log("ORACLE_SETUP 1 END", Date.now());
 
+        console.log("ORACLE_SETUP 2 START ethers.getContractFactory", Date.now());
         const conditionalTokensF = await ethers.getContractFactory("contracts/ConditionalTokens/ConditionalTokens.sol:ConditionalTokens");
+        console.log("ORACLE_SETUP 2 END", Date.now());
+        console.log("ORACLE_SETUP 3 START conditionalTokensF.deploy", Date.now());
         CONDITIONAL_TOKENS = await conditionalTokensF.deploy("0x0000000000000000000000000000000000000000");
+        console.log("ORACLE_SETUP 3 END", Date.now());
+        console.log("ORACLE_SETUP 4 START CONDITIONAL_TOKENS.deployed", Date.now());
         await CONDITIONAL_TOKENS.deployed();
+        console.log("ORACLE_SETUP 4 END", Date.now());
 
+        console.log("ORACLE_SETUP 5 START ethers.getContractFactory", Date.now());
         const oracleF = await ethers.getContractFactory("IgniteOracle");
+        console.log("ORACLE_SETUP 5 END", Date.now());
+        console.log("ORACLE_SETUP 6 START oracle deploy", Date.now());
         ORACLE = await oracleF.deploy(
             owner.address, // admin
             CONDITIONAL_TOKENS.address, // conditionalTokens
             3, // minVotes
             3, // minApiSources
         );
+        console.log("ORACLE_SETUP 7 START ORACLE.deployed", Date.now());
         await ORACLE.deployed();
+        console.log("ORACLE_SETUP 7 END", Date.now());
 
+        console.log("ORACLE_SETUP 8 START CONDITIONAL_TOKENS.setOracle", Date.now());
         await CONDITIONAL_TOKENS.setOracle(ORACLE.address, true);
+        console.log("ORACLE_SETUP 8 END", Date.now());
 
+        console.log("ORACLE_SETUP 9 START ORACLE.VOTER_ROLE", Date.now());
         VOTER_ROLE = await ORACLE.VOTER_ROLE();
+        console.log("ORACLE_SETUP 9 END", Date.now());
 
+        console.log("ORACLE_SETUP 10 START ORACLE.grantRole", Date.now());
         await ORACLE.grantRole(VOTER_ROLE, voter1.address);
+        console.log("ORACLE_SETUP 10 END", Date.now());
+        console.log("ORACLE_SETUP 11 START ORACLE.grantRole", Date.now());
         await ORACLE.grantRole(VOTER_ROLE, voter2.address);
+        console.log("ORACLE_SETUP 11 END", Date.now());
+        console.log("ORACLE_SETUP 12 START ORACLE.grantRole", Date.now());
         await ORACLE.grantRole(VOTER_ROLE, voter3.address);
+        console.log("ORACLE_SETUP 12 END", Date.now());
 
         // Get current block timestamp
+        console.log("ORACLE_SETUP 13 START ethers.provider.getBlock", Date.now());
         const latestBlock = await ethers.provider.getBlock('latest');
+        console.log("ORACLE_SETUP 13 END", Date.now());
         curDate = latestBlock.timestamp;
     });
 
