@@ -223,7 +223,7 @@ contract IgniteOracle is AccessControl {
         if (finalize) {
             // Find winner ID.
             uint256 winnerId = type(uint256).max;
-            uint256 jqProcessedCount;
+            uint256 jqProcessedCount = 0;
             // Safety check: ensure apiSources is not zero to prevent division by zero
             require(qData.apiSources > 0, "API sources cannot be zero");
             for (uint256 i = 0; i < qData.outcomeSlotCount; i++) {
